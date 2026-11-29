@@ -64,7 +64,6 @@ export const zh = {
   // ---- 传输（导出 / 导入会话包） ----
   'list.clear': '取消全选',
   'list.selected': '已选 {count}',
-  'page.moreActions': '页面操作',
   'list.selection.archive': '归档',
   'list.selection.visible': '当前筛选内 {count} 条',
   'list.selection.retain': '仅保留当前筛选内的选择',
@@ -219,10 +218,10 @@ export const zh = {
   'problems.title': '问题',
 
   // ---- 备份与回滚 ----
-  // 入口在底部状态栏（`place.backup`），不是页签：三种写操作共同的后悔面不属于其中任何一件动作。
   'backup.title': '备份与回滚',
   // 状态栏那枚入口带份数时说的那句（0 份时只写名字，见 ManagerPanel）。
-  'backup.entry': '备份与回滚（{count}）',
+  'backup.entry': '备份（{count}）',
+  'backup.entryShort': '备份',
   // 删除 / 迁移之后提示里那枚「撤销」：它开的是备份与回滚那面，并且直接摆出这份备份的回滚确认。
   'undo.action': '撤销',
   'undo.tip': '把这次动过的会话搬回去：打开这份备份的回滚确认',
@@ -254,7 +253,7 @@ export const zh = {
 
   // ---- 会话（逐条管理：归档 / 重算名称 / 迁移 / 删除） ----
   'manage.title': '会话库',
-  'manage.hint': '整个会话库都在这里，侧边栏点不到的那些也在。勾选后归档、重算名称、迁移或删除，细节见「说明」。',
+  'manage.hint': '包含侧边栏未显示的会话。',
   'manage.archive.unavailable':
     '这个宿主没有归档能力（只有 Web profile 才有），删除不受影响。',
   'manage.archive.action': '归档所选',
@@ -384,7 +383,7 @@ export const zh = {
   'manage.delete.acknowledge':
     '删掉之后这些会话的日志就没了；需要时去「备份与回滚」恢复。',
   'manage.delete.hint':
-    '删除先把整个会话目录备份到本插件的备份根，再删掉它；还活在宿主内存里的会话删不掉，做法见「说明」。',
+    '删除前会备份。活动中的会话无法删除，详见「说明」。',
   'manage.delete.via': '随父删',
   'manage.delete.viaTip':
     '这条是子智能体：它属于你点名的「{name}」（可能隔了几层），所以跟着一起删——不然它留在盘上，就再也没有入口了。',
@@ -553,7 +552,7 @@ export const zh = {
   'sync.tag.deleted': '已删除',
   'sync.tidy.check': '顺手整理远端：删掉本机这一格里多余的 {count} 个包（约 {size}）',
   'sync.tidy.action': '整理远端',
-  'sync.settings.action': '插件设置',
+  'sync.settings.action': '设置',
   'sync.config.title': '同步',
   'sync.tidy.acknowledge': '整理会删掉远端多出来的那些包，删了以后不能再从远端取回。',
   'sync.tidy.dialogTitle': '整理远端',
@@ -810,7 +809,6 @@ export const en: LocaleDictOf<typeof NS> = {
 
   'list.clear': 'Deselect all',
   'list.selected': '{count} selected',
-  'page.moreActions': 'Page actions',
   'list.selection.archive': 'Archive',
   'list.selection.visible': '{count} in current results',
   'list.selection.retain': 'Keep only selection in current results',
@@ -960,7 +958,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'problems.title': 'Problems',
 
   'backup.title': 'Backups & rollback',
-  'backup.entry': 'Backups & rollback ({count})',
+  'backup.entry': 'Backups ({count})',
+  'backup.entryShort': 'Backups',
   'undo.action': 'Undo',
   'undo.tip': 'Move the sessions this run touched back: open the rollback confirm for that backup',
   'backup.hint': 'Every migration, import and delete leaves a byte-level backup first; Roll back and Restore put it back.',
@@ -990,7 +989,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'backup.restore.done': 'Restored {sessions} sessions and {files} files (the registry was left untouched).',
 
   'manage.title': 'Session library',
-  'manage.hint': 'The whole library is here, including what the sidebar cannot reach. Tick rows to archive, retitle, migrate or delete; see Help.',
+  'manage.hint': 'Includes sessions hidden from the sidebar.',
   'manage.archive.unavailable':
     'This host cannot archive (Web profile only); deleting still works.',
   'manage.archive.action': 'Archive selected',
@@ -1118,7 +1117,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'run.error': 'Did not finish: {reason}',
   'manage.delete.acknowledge':
     'The session logs are gone after this; restore them from Backups & rollback if needed.',
-  'manage.delete.hint': 'Deleting backs the session directory up into this plugin’s backup root first; a live session cannot be deleted — see Help.',
+  'manage.delete.hint': 'Sessions are backed up before deletion. Live sessions cannot be deleted. See Help.',
   'manage.delete.via': 'with parent',
   'manage.delete.viaTip':
     'This is a subagent session: it belongs to “{name}”, one of the sessions you ticked (possibly a few levels up), so it is deleted with it — left behind, it would have no way back in.',
@@ -1275,7 +1274,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'sync.tag.deleted': 'Deleted',
   'sync.tidy.check': 'Also tidy the remote: delete {count} redundant bundles in this machine’s cell (~{size})',
   'sync.tidy.action': 'Tidy remote',
-  'sync.settings.action': 'Plugin settings',
+  'sync.settings.action': 'Settings',
   'sync.config.title': 'Sync',
   'sync.tidy.acknowledge': 'Tidying deletes the extra packages on the remote; once deleted they cannot be fetched back.',
   'sync.tidy.dialogTitle': 'Tidy the remote',

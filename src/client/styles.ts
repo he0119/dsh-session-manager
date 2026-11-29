@@ -105,7 +105,7 @@ export const CSS = `
  * 页头是一条工具条：标题、同步状态、页面级动作同排。窄到放不下时换行，行距收回 8px——换行之后
  * 两行仍是一块头，不该按块间距 16px 拉开。
  */
-.dsm-head { display: flex; align-items: center; gap: 16px; row-gap: 8px; flex-wrap: wrap; flex: none; }
+.dsm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none; }
 .dsm-title { flex: none; margin: 0; font-size: 16px; font-weight: 500; line-height: 24px; }
 /*
  * 页头那枚同步状态：它是官方 Button，外观不在这里画，只保证文字不折行、不参与收缩——它旁边就是
@@ -113,8 +113,6 @@ export const CSS = `
  */
 .dsm-headChip { flex: none; white-space: nowrap; }
 .dsm-headAction { flex: none; }
-.dsm-pageMenuTrigger { inline-size: 28px; padding-inline: 0; }
-.dsm-pageActions { position-area: block-end span-inline-start; }
 .dsm-bulkMenu { position-area: block-start span-inline-start; }
 .dsm-actionMenuItems { display: grid; gap: 6px; padding: 8px; }
 .dsm-spacer { flex: 1 1 auto; }

@@ -26,7 +26,7 @@
 
 import * as React from 'react'
 
-import { Button, IconEllipsisOutlineRegular, MenuSurface, Modal, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Modal, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { fetchBackups, type MetaResponse, type ProgressEvent, type StateResponse } from '../api.ts'
 import { panelEvents, type PanelSnapshot } from '../shared/logic/panelEvents.ts'
@@ -484,32 +484,18 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
         >
           {t('import.entry')}
         </Button>
-        <Hint text={t('page.moreActions')}>
-          <Button
-            className="dsm-headAction dsm-pageMenuTrigger"
-            variant="outline"
-            size="sm"
-            icon={<IconEllipsisOutlineRegular />}
-            aria-label={t('page.moreActions')}
-            popoverTarget="dsm-page-actions"
-          />
-        </Hint>
-        <MenuSurface id="dsm-page-actions" className="dsm-actionMenu dsm-pageActions" popover="auto" compact>
-          <div className="dsm-actionMenuItems">
-            <Button variant="outline" size="sm" aria-haspopup="dialog" popoverTarget="dsm-page-actions" popoverTargetAction="hide" onClick={() => setSurface('backup')}>
-              {backupCount !== undefined && backupCount > 0 ? t('backup.entry', { count: backupCount }) : t('place.backup')}
-            </Button>
-            <Button variant="outline" size="sm" popoverTarget="dsm-page-actions" popoverTargetAction="hide" onClick={() => void load()} disabled={busy}>
-              {busy ? t('loading') : t('page.refresh')}
-            </Button>
-            <Button variant="outline" size="sm" popoverTarget="dsm-page-actions" popoverTargetAction="hide" onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
-              {t('sync.settings.action')}
-            </Button>
-            <Button variant="outline" size="sm" aria-haspopup="dialog" popoverTarget="dsm-page-actions" popoverTargetAction="hide" onClick={() => setSurface('help')}>
-              {t('page.help.open')}
-            </Button>
-          </div>
-        </MenuSurface>
+        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
+          {backupCount !== undefined && backupCount > 0 ? t('backup.entry', { count: backupCount }) : t('backup.entryShort')}
+        </Button>
+        <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
+          {busy ? t('loading') : t('page.refresh')}
+        </Button>
+        <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
+          {t('sync.settings.action')}
+        </Button>
+        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'help'} onClick={() => setSurface('help')}>
+          {t('page.help.open')}
+        </Button>
       </header>
 
       {/*

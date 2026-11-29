@@ -410,7 +410,7 @@ test('页头是一条工具条：16px/500 的标题、页签与页面级动作�
   assert.notEqual(head, null, '找不到 .dsm-head 规则')
   assert.match(head, /display:\s*flex/, '页头是横向一条')
   assert.match(head, /align-items:\s*center/, '标题、页签、动作按中线对齐')
-  assert.match(head, /gap:\s*16px/, '几块之间 16px，与页面块间距同档')
+  assert.match(head, /gap:\s*8px/, '页头按钮和换行保持 8px 间距')
   assert.match(head, /flex-wrap:\s*wrap/, '窄到放不下时换行，而不是把动作挤出可视区')
   assert.doesNotMatch(head, /flex-direction:\s*column/, '标题与页签是同排的工具条，不该退回上下两行')
 

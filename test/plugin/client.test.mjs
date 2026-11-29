@@ -1017,7 +1017,7 @@ test('客户端产物：页面上没有页签，四件事各是一处入口', { 
   assert.ok(text.includes('export.action'), '动作行里有「导出所选」')
   assert.ok(text.includes('import.entry'), '状态栏里有「导入…」')
   assert.ok(text.includes('place.sync'), '页头那枚同步状态（没读到配置时说的是「同步」）')
-  assert.ok(text.includes('place.backup'), '状态栏那枚「备份与回滚」')
+  assert.ok(text.includes('backup.entryShort'), '页头有备份入口')
   assert.ok(text.includes('transfer.dialogTitle') === false, '不该再有一个把两件事并在一起的弹窗')
   // 四件事的名字还在字典里：说明页「哪里做什么」那一节与按钮上的字共用同一份。
   const { zh: zhDict, en: enDict } = mount().dictionaries[0].dicts
@@ -1396,7 +1396,7 @@ test('客户端产物：页面上凡是官方 Button 都带边框，没有裸着
   }
 })
 
-test('客户端产物：页头包含同步、导入和页面操作菜单', { skip }, () => {
+test('客户端产物：页头直接显示同步、导入、备份、刷新、设置和说明', { skip }, () => {
   // 这一页从侧栏进来，占的是整块主栏，不是设置弹窗里的一格。所以页头不再是「标题一行 + 说明一行」，
   // 而是一条工具条：标题、页内分页、刷新与「插件设置」都排在同一行；库路径与条数挪到底部状态栏。
   // 结构层面的差别得在产物里钉住，不然改样式时很容易又退回两行。
@@ -1429,15 +1429,12 @@ test('客户端产物：页头包含同步、导入和页面操作菜单', { ski
   )
   // 说明从页头那枚「?」进：不再是第五枚页签，但入口与无障碍名字要在。
   const helpButton = headButtons.find((node) => node.props?.children === 'page.help.open')
-  assert.ok(helpButton, '页面操作菜单有说明入口')
+  assert.ok(helpButton, '页头有说明入口')
   assert.equal(helpButton.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
 
-  const more = headButtons.find((node) => node.props?.popoverTarget === 'dsm-page-actions' && !node.props.popoverTargetAction)
-  assert.ok(more, '页头按钮打开页面操作菜单')
-  assert.equal(more.props['aria-label'], 'page.moreActions')
-  assert.deepEqual(strings(more), [], '页面操作按钮只显示图标')
+  assert.ok(headButtons.some((node) => node.props?.children === 'backup.entryShort'), '页头有备份入口')
   assert.equal(headButtons.find((node) => node.props?.children === 'import.entry')?.props['data-variant'], 'primary')
-  assert.equal(helpButton.props.popoverTargetAction, 'hide', '打开说明时收起菜单')
+  assert.ok(headButtons.every((node) => node.props.popoverTarget === undefined), '页头操作可以直接点击')
 
   // 说明行不在了：库在哪、多少条收进底部状态栏，纵向空间留给列表。
   assert.equal(tree.some((node) => node.props?.className === 'dsm-intro'), false, '旧的说明行不该再出现')
