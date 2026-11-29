@@ -801,11 +801,9 @@ test('手绘控件同一套皮：尺寸跟着官方那两档，焦点环一个�
   assert.match(field, /font-size:\s*13px/, '字段字号跟官方输入框一档')
 
   const chip = ruleBody('.dsm-chip')
-  const filter = ruleBody('.dsm-filter')
   assert.notEqual(chip, null, '找不到 .dsm-chip 规则')
-  assert.notEqual(filter, null, '找不到 .dsm-filter 规则')
-  assert.match(chip, /border-radius:\s*6px/, '筛选用同一套形状，不做胶囊')
-  assert.match(chip, /padding:\s*0\s*8px/, '内边距与左栏那排一致，20px 高才对得上')
+  assert.match(chip, /border-radius:\s*6px/, '内容视图筛选用圆角方块')
+  assert.match(chip, /padding:\s*0\s*8px/, '内容视图筛选按钮保持 20px 高')
   assert.match(chip, /border:\s*1px solid var\(--dsw-alias-border-l2/, '边框也走同一个 token')
 
   const tree = ruleBody('.dsm-treePick')
