@@ -21,7 +21,7 @@ export interface HintProps {
   readonly text: string | undefined
   /** 气泡摆在哪边（默认下方；侧边栏那种窄条里的短提示用 right）。 */
   readonly side?: 'top' | 'bottom' | 'right'
-  readonly children: React.ReactElement
+  readonly children: React.ComponentProps<typeof Tooltip>['children']
 }
 
 export function Hint({ text, side = 'bottom', children }: HintProps): React.ReactElement {

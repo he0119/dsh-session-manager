@@ -36,7 +36,7 @@ jobs:
       # `install: false`：下面要先把标签校验完再装依赖，这里只把 pnpm 与 Node 摆好。
       - uses: pnpm/setup@v3
         with:
-          runtime: node@24.11.0
+          runtime: node@24.22.3
           cache: true
           install: false
 
