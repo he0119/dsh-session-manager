@@ -25,7 +25,7 @@
  */
 
 import type { CommonKey } from '@deepseek-ai/dsh-client-locale/client'
-import type { LocaleDictOf, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { LocaleDictOf, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** 字典命名空间（同时是注册 Slot 时的 `locale`）。 */
 export const NS = 'dsh-session-manager'
@@ -778,7 +778,7 @@ export type SessionManagerKey = keyof typeof zh
  * 合并之后，注册 Slot 时带的 `locale: NS` 会让框架把 `t` 作为**框架 props** 送进组件，而它
  * 的键域（含 `common` 里那几个词）在这里定死。
  */
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** 「会话管理」设置页的全部文案。 */
     'dsh-session-manager': SessionManagerKey

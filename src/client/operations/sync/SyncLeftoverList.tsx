@@ -16,7 +16,7 @@
 
 import * as React from 'react'
 
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { groupLeftovers, LEFTOVER_KEY, LEFTOVER_PREVIEW, LEFTOVER_TONE, type LeftoverGroup } from './syncLeftovers.ts'
 import type { Translate } from '../../shared/i18n/locales.ts'

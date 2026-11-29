@@ -33,7 +33,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { Hint } from '../../shared/ui/Hint.tsx'
 

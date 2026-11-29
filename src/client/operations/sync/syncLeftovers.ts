@@ -13,7 +13,7 @@
  * @module dsh-session-manager/client/operations/sync/syncLeftovers
  */
 
-import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { SessionManagerKey } from '../../shared/i18n/locales.ts'
 import type { SyncLeftover, SyncLeftoverKind } from '../../api.ts'

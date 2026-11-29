@@ -28,7 +28,7 @@
 
 import * as React from 'react'
 
-import { Button, Input, SegmentedControl, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, SegmentedControl, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { testSync, type SyncTestResponse } from '../../api.ts'
 import { getCredentialsApi, type CredentialInfo } from '../../credentials.ts'

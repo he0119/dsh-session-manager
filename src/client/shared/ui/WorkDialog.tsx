@@ -18,7 +18,7 @@
 
 import * as React from 'react'
 
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { Translate } from '../i18n/locales.ts'
 

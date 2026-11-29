@@ -17,7 +17,7 @@
  * @module dsh-session-manager/client/operations/sync/diffTags
  */
 
-import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { DiffRelation } from '../../../operations/sync/session-diff.ts'
 import type { TranscriptKind } from '../../../operations/transcript/transcript.ts'

@@ -26,7 +26,7 @@
 
 import * as React from 'react'
 
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { Hint } from './Hint.tsx'
 

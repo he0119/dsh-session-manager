@@ -14,7 +14,7 @@
 
 import * as React from 'react'
 
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 export interface HintProps {
   /** 提示文字；空串或 `undefined` 时原样返回 `children`，不挂任何东西。 */

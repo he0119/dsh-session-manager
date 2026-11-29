@@ -15,11 +15,11 @@
 ## 1. 平台边界
 
 - 客户端产物是经典脚本，只 `require` 平台基线模块：`react`、`react/jsx-runtime`、
-  `@deepseek-ai/dsh-client-ui-primitives`。其余一律内联；要引非基线模块必须在 `dsh.client.external`
+  `@deepseek-ai/dsh-client-ui-primitives/client`。其余一律内联；要引非基线模块必须在 `dsh.client.external`
   里点名。
 - 控件一律用官方控件库（`Button` / `Input` / `Checkbox` / `Tag` / `SegmentedControl`）。本包的 CSS
   只写**布局挂钩**，不画控件外观。
-- 页面注册进 `settings.section`；两侧叫 Host 半侧 / 浏览器半侧，术语跟官方文档走：
+- 主栏页面走 `main` 和 `sidebar.panellist`，配置走 `plugins.bundle.config`。两侧术语见官方文档：
   [Web Client](https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/web-client)、
   [客户端 Slots](https://deepseek-harness.github.io/deepseek-harness/reference/subsystems/slots)。
 - 依据：[控制件用官方原语](../.agents/notes/implemented/architecture/2026-10-15-controls-come-from-the-official-primitives.md)。
