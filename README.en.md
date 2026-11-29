@@ -30,8 +30,10 @@ grouping — so the sidebar shows the right grouping the moment it finishes.
 
 From npm (recommended):
 
+The minimum host version is `0.2.3-alpha.3`, with the range `^0.2.3-alpha.3`.
+
 ```bash
-npx @deepseek-ai/dsh@next plugin --profile desktop add @he0119/dsh-session-manager
+npx @deepseek-ai/dsh@alpha plugin --profile desktop add @he0119/dsh-session-manager
 # then restart DSH
 ```
 
@@ -39,7 +41,7 @@ From this checkout while developing (`lib/` is not committed, so build first):
 
 ```bash
 pnpm install && pnpm run build
-npx @deepseek-ai/dsh@next plugin --profile desktop add /path/to/dsh-session-manager
+npx @deepseek-ai/dsh@alpha plugin --profile desktop add /path/to/dsh-session-manager
 # then restart DSH
 ```
 
@@ -47,8 +49,7 @@ After the restart the sidebar gains a **Session management** icon that opens as 
 page.
 
 `github:` installs are **not** supported: the build runs in `prepublishOnly` and `lib/` stays out of
-git, so a git install gets no artifacts. The host must be 0.2.x (`engines.dsh` and the two DSH peers
-are `^0.2.0-rc.1`); moving to the 0.3 line means bumping those lines together.
+git, so a git install gets no artifacts.
 
 ## Where things are
 

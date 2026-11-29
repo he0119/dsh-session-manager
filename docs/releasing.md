@@ -177,7 +177,7 @@ insert 的 `name` 必须等于 `package.json` 的包名。
 ## 工作流一览
 
 - `.github/workflows/ci.yml`：PR、推 main 时跑 `typecheck` / `build` / `check:package` / `test`
-  （Node 22.19.0，与本包 `engines` 的下限一致；`check:package` 排在自己构建出产物之后）。
+  （Node 24.22.3，与本包 `engines` 的下限一致，先构建再运行 `check:package`）。
 - `.github/workflows/publish.yml`：推 `v*` 标签时先复用一遍上面的检查，再依次做三道落点校验、
   打包自检、发布到 npm、建 Release。发布 job 里额外跑一次 `pnpm install --frozen-lockfile`，
   因为 `lib/` 靠 `prepublishOnly` 现场编译，而 check job 的依赖不跨 job 共享。

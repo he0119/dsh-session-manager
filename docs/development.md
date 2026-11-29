@@ -6,11 +6,8 @@
 
 ## 依赖、构建、测试
 
-运行期依赖分两类：npm 依赖只有 `fzstd`（纯 JS 的多帧 zstd 解码器）；其余都是**宿主提供**的 peer
-——`@deepseek-ai/cordis`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-client-ui-primitives`，两个 DSH
-peer 写成 `^0.2.0-rc.1` 这一代的范围（`@deepseek-ai/cordis` 按自己那条线写 `^4.0.4`），
-`devDependencies` 里带着同代副本供构建与测试使用。`engines.dsh`、两个 DSH peer、两个同名
-`devDependency` 写的是同一条范围，而宿主只认 peer 那两处，改版本时别漏（`test/plugin/manifest.test.mjs` 会核）。
+`dependencies` 声明插件自身用到的库，`peerDependencies` 声明运行时与宿主共用的库。
+`devDependencies` 里安装同代副本供构建与测试使用。安装要求见 [README](../README.md#安装)。
 
 另有两只是**只用于类型**的 devDependency：`@deepseek-ai/dsh-client-ui-slots` 与
 `@deepseek-ai/dsh-client-locale`——字典与键集按官方类型写（`LocaleDictOf` / `LocaleNamespaceMap` /
@@ -46,10 +43,8 @@ DSM_FIXTURE=/path/to/backup pnpm test
 
 ### 版本声明自检（`test/plugin/manifest.test.mjs`）
 
-`engines.dsh`、两个 DSH peer 与两个同名 `devDependency` 是同一个代次的三个副本，**门只认 peer
-那两处**：宿主（`dsh-app-boot` 的 `evaluatePluginCompatibility`）按 peer 范围判运行中的版本收不收得下，
-收不下就整条 bundle 不装（日志里一行 `skipping profile bundle …`，插件自己的 `apply` 根本没跑）。
-所以这一个文件核"三处写的是同一条范围"与"这条范围收得下 `node_modules` 里装到的那一代"。
+宿主按 `engines.dsh` 检查插件能否加载。测试检查同名的 DSH peer 和开发依赖是否与它写成同一条范围，
+也检查装到 `node_modules` 的依赖是否属于声明的主次版本。
 
 ### 构建产物冒烟（`test/plugin/artifact.test.mjs`）
 

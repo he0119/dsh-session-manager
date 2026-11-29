@@ -26,8 +26,10 @@ DSH 的会话管理插件：在侧栏的「会话管理」页里统一打理会�
 
 从 npm 装（推荐）：
 
+宿主最低版本为 `0.2.3-alpha.3`，版本范围是 `^0.2.3-alpha.3`。
+
 ```bash
-npx @deepseek-ai/dsh@next plugin --profile desktop add @he0119/dsh-session-manager
+npx @deepseek-ai/dsh@alpha plugin --profile desktop add @he0119/dsh-session-manager
 # 然后重启 DSH
 ```
 
@@ -35,15 +37,14 @@ npx @deepseek-ai/dsh@next plugin --profile desktop add @he0119/dsh-session-manag
 
 ```bash
 pnpm install && pnpm run build
-npx @deepseek-ai/dsh@next plugin --profile desktop add /path/to/dsh-session-manager
+npx @deepseek-ai/dsh@alpha plugin --profile desktop add /path/to/dsh-session-manager
 # 然后重启 DSH
 ```
 
 重启后侧栏多一枚「会话管理」图标，点开占满主栏。
 
 本包**不支持** `github:` 形式的安装：构建放在 `prepublishOnly`，`lib/` 又不入库，git 装法拿不到
-产物。宿主版本要求 0.2.x（`engines.dsh` 与两个 DSH peer 都是 `^0.2.0-rc.1`）；换到 0.3 线时要一起
-改这几行。
+产物。
 
 ## 打开后有哪几处入口
 

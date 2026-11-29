@@ -141,7 +141,7 @@ pnpm bench
 这里只列违反一次就会静默坏掉、且每轮都要在上下文里的门。
 
 - 浏览器半侧只 `require` **平台基线模块**：`react`、`react/jsx-runtime`、官方控件库
-  `@deepseek-ai/dsh-client-ui-primitives`——这三个在 `tsdown.config.ts` 的 `CLIENT_EXTERNALS` 里保持
+  `@deepseek-ai/dsh-client-ui-primitives/client`——这三个在 `tsdown.config.ts` 的 `CLIENT_EXTERNALS` 里保持
   外置，其余内联。**控制件一律用官方控件库**，本页 CSS 只写布局挂钩、不画控件外观；要引非基线模块
   必须在 `dsh.client.external` 里点名。依据见
   [控制件用官方原语](.agents/notes/implemented/architecture/2026-10-15-controls-come-from-the-official-primitives.md)。

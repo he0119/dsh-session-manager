@@ -13,7 +13,7 @@
 // 这一扇窗。真正的取消这一版没有（宿主的几个接口都不支持中途停）。
 import * as React from 'react'
 
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { SessionManagerKey, Translate } from '../i18n/locales.ts'
 import { backgroundRun, dismissRun, getRun, openRunDialog, subscribeRun } from '../../operations/manage/runJob.ts'

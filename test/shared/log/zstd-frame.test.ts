@@ -138,14 +138,9 @@ test('assertMultiFrameAware：接受 fzstd', () => {
   assert.doesNotThrow(() => assertMultiFrameAware(decodeAll))
 })
 
-test('assertMultiFrameAware：拒绝"只解首帧"的解码器（本次事故的回归防线）', async () => {
-  const zlib = await import('node:zlib')
-  if (typeof zlib.zstdDecompressSync !== 'function') {
-    // 该 Node 没有内置 zstd：跳过（但守卫本身仍由下一条验证）
-    return
-  }
-  const singleFrameOnly: DecodeAll = (buf: Uint8Array): string =>
-    zlib.zstdDecompressSync(Buffer.from(buf)).toString('utf8')
+test('assertMultiFrameAware：拒绝只解首帧的解码器', () => {
+  const firstFrameBytes = encodeRawFrame('A').length
+  const singleFrameOnly: DecodeAll = (buf) => decodeAll(buf.subarray(0, firstFrameBytes))
   assert.throws(() => assertMultiFrameAware(singleFrameOnly), /not multi-frame aware/)
 })
 

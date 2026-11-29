@@ -14,14 +14,14 @@
 
 import * as React from 'react'
 
-import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 export interface HintProps {
   /** 提示文字；空串或 `undefined` 时原样返回 `children`，不挂任何东西。 */
   readonly text: string | undefined
   /** 气泡摆在哪边（默认下方；侧边栏那种窄条里的短提示用 right）。 */
   readonly side?: 'top' | 'bottom' | 'right'
-  readonly children: React.ReactElement
+  readonly children: React.ComponentProps<typeof Tooltip>['children']
 }
 
 export function Hint({ text, side = 'bottom', children }: HintProps): React.ReactElement {

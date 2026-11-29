@@ -6,7 +6,7 @@
 //
 // 本文件因此做四件事：
 //   1) 读产物文本，断言它只 require 平台基线模块（react / react/jsx-runtime /
-//      @deepseek-ai/dsh-client-ui-primitives），且不申请任何非基线模块；
+//      @deepseek-ai/dsh-client-ui-primitives/client），且不申请任何非基线模块；
 //   2) 用假的 `window.__ModuleLoader__` + 假 `require` 执行工厂，核对 id 与导出面；
 //   3) 用假 ctx 跑 apply，核对注册到的 Slot、id、locale 与注入面；
 //   4) 核对两份字典键集完全一致（少一个键就是一处会露出键名的界面）。
@@ -495,7 +495,7 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
     // `Modal`。真正的它们都是 React 组件，这里照 props 造一个 `input[type=password]` / 一个
     // `[role=dialog]`，并把 props 原样记进 `recorded`——用例要核对的是"徽标说配没配、能不能写""弹窗
     // 开没开、标题是什么、正文摆了什么、底部那两个按钮是谁"这些**入参**，不是官方控件内部怎么画。
-    if (specifier === '@deepseek-ai/dsh-client-ui-primitives') {
+    if (specifier === '@deepseek-ai/dsh-client-ui-primitives/client') {
       return {
         /*
          * `Button` 的假对象：真的那个是 `forwardRef`，按 `variant` / `size` 上官方那套类名，并把原生
@@ -630,9 +630,8 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
 
 test('客户端产物：只 require 平台基线模块，id 与包名一致', { skip }, () => {
   const requires = [...code.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1])
-  // 平台基线模块：官方客户端包共用、不必写进 `dsh.client.external`。控件库是其中之一
-  // （0.2.0-rc.1 这一代里，62 个 `dsh-client-*` 包有 47 个直接 require 它，没有一个声明成 external）。
-  const baseline = ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives']
+  // 宿主提供 React 和官方控件库。控件库用浏览器入口。
+  const baseline = ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives/client']
   for (const specifier of new Set(requires)) {
     assert.ok(
       baseline.includes(specifier),

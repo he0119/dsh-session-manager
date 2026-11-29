@@ -18,7 +18,7 @@
 import * as React from 'react'
 
 import { Hint } from '../../shared/ui/Hint.tsx'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { Translate } from '../../shared/i18n/locales.ts'
 import { FILTER_KEYS } from './sessionFilter.ts'

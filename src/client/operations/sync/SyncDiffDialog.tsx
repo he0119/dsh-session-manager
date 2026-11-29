@@ -21,7 +21,7 @@
 
 import * as React from 'react'
 
-import { Button, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { Hint } from '../../shared/ui/Hint.tsx'
 

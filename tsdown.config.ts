@@ -29,15 +29,13 @@ const identity = readBuildIdentity(fileURLToPath(new URL('.', import.meta.url)))
  * 浏览器模块表里由宿主提供、产物里保持 `require(...)` 的模块：平台基线。
  *
  * 只有基线模块能这样要——客户端模块系统只服务 `<包名>/client.js` 这一条经典脚本，没有旁挂依赖的
- * 路由，非基线模块得在 `dsh.client.external` 里点名。除了 `react` 两个入口，官方的控件库
- * `@deepseek-ai/dsh-client-ui-primitives` 同样是基线（0.2.0-rc.1 这一代里，官方 62 个 `dsh-client-*`
- * 包有 47 个的产物直接 require 它，没有一个把它写进 `external`），所以它保持外置：内联进去等于把一份 React 组件复制进产物，还会跟
- * 宿主那份的 hooks 语义脱钩。
+ * 路由，非基线模块得在 `dsh.client.external` 里点名。React 和官方控件库用宿主模块表里的共享副本。
+ * 控件库在 alpha.3 通过 `/client` 提供浏览器导出，包根是 Host 入口。
  */
 const CLIENT_EXTERNALS = [
   'react',
   'react/jsx-runtime',
-  '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
 ] as const
 
 const host: UserConfig = {

@@ -57,7 +57,7 @@
  */
 
 import type { BuiltInLocaleId } from '@deepseek-ai/dsh-client-locale/client'
-import type { LocaleDictOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { LocaleDictOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 import { type CredentialsApi, setCredentialsApi } from './credentials.ts'
 import { type DirectoryListing, getDirectoryApi, setDirectoryApi } from './directory.ts'
