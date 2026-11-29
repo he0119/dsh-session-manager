@@ -19,6 +19,7 @@ export interface SessionSummary {
   title?: string
   cwd?: string
   createdAt: number
+  lastActiveAt?: number
   dir: string
   /** 外壳侧边栏会把它放进「未分组」那一组（判据见 visibility.ts 的 `isUngrouped()` 与 accounting.ts 的「认领」）。 */
   ungrouped: boolean
@@ -170,11 +171,16 @@ export function summarizeSessions(
       archived,
     }
     const hidden = hiddenReason(facts)
+    const { lastPromptAt, lastMessageAt } = session.meta ?? {}
+    const lastActiveAt = lastPromptAt === undefined && lastMessageAt === undefined
+      ? undefined
+      : Math.max(lastPromptAt ?? 0, lastMessageAt ?? 0)
     return {
       id: session.id,
       ...(session.title === undefined ? {} : { title: session.title }),
       cwd: session.cwd,
       createdAt: session.createdAt,
+      ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
       dir: session.dir,
       ungrouped: isUngrouped({ ...facts, owned: options.accounted.has(session.id) }),
       bytes: session.files.reduce((sum, file) => sum + file.bytes, 0),

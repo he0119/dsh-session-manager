@@ -39,6 +39,11 @@ test('排序：时间与大小默认从大到小，标题默认 A→Z', () => {
   )
 })
 
+test('排序：有活动时间时按活动时间排，其他会话用创建时间', () => {
+  const withActivity = rows.map((row) => row.id === 'c' ? { ...row, lastActiveAt: 50 } : row)
+  assert.deepEqual(sortSessions(withActivity, { key: 'time', dir: 'desc' }).map((row) => row.id), ['c', 'd', 'a', 'b'])
+})
+
 test('排序：标题读行上那个称呼，没有标题的用 id；同名再按 id 定序', () => {
   // alpha / bravo / c（没有标题，称呼就是 id）/ delta
   assert.deepEqual(

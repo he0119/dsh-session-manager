@@ -1605,13 +1605,13 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   }
   /** 动作行上那几枚按钮（文案就是字典键）。 */
   const actionRow = (mounted) => {
-    const controls = mounted.recorded.find((el) => String(el.props?.className) === 'dsm-controls')
+    const controls = mounted.recorded.find((el) => String(el.props?.className).split(/\s+/).includes('dsm-bulkActions'))
     return elementsOf(controls).filter((el) => el.type === 'button')
   }
 
   const fresh = render()
   const text = strings(fresh.tree)
-  assert.ok(text.includes('manage.title') && text.includes('manage.hint'), '会话页本体渲染出来了')
+  assert.ok(text.includes('list.sort.title') && text.includes('manage.hint'), '会话页本体渲染出来了')
   assert.ok(text.includes('migrate.action'), '动作行上多了一枚「迁移」')
 
   // 平铺表格：组头不在了，每一行自己带「项目」那一格；表头三列可排。
@@ -1704,7 +1704,7 @@ test('客户端产物：导出导的就是列表里勾的那些，中间不再�
   const tree = mounted.registrations[0].component(mounted.registrations[0].registration.inject())
   const text = strings(tree)
   assert.ok(text.includes('list.selected:{"count":2}'), '列表自己报出勾了两条')
-  const actionRow = mounted.recorded.find((el) => String(el.props?.className) === 'dsm-controls')
+  const actionRow = mounted.recorded.find((el) => String(el.props?.className).split(/\s+/).includes('dsm-bulkActions'))
   const exportButton = elementsOf(actionRow).find((el) => el.type === 'button' && strings(el)[0] === 'export.action')
   assert.ok(exportButton !== undefined, '动作行上有「导出所选」')
   assert.equal(exportButton.props.disabled, false, '勾上就能按')
@@ -1735,7 +1735,7 @@ test('客户端产物：「会话」页把侧边栏看不见的那三类标出�
   const { inject } = registrations[0].registration
   const text = strings(component(inject()))
 
-  assert.ok(text.includes('manage.title') && text.includes('manage.hint'), '列表本体就画在页面上（不再是"四个里选一个"）')
+  assert.ok(text.includes('list.sort.title') && text.includes('manage.hint'), '列表本体就画在页面上（不再是"四个里选一个"）')
   // 三类隐藏理由各挂各的标签：**标签文字**是子节点，**为什么不显示**在悬浮提示里，两处都核。
   //
   // 识别方式：标签换成了官方 `Tag`，而它不收 `title`——悬浮提示挂在外面那一层 `<span title>` 上，
@@ -2309,7 +2309,7 @@ test('客户端产物：迁移弹窗——计划逐条列出会话，跟着父�
   }
 
   const withFamily = withPlan(1)
-  assert.ok(withFamily.text.includes('manage.title'), '「会话」页本体渲染出来了（弹窗开在它上面）')
+  assert.ok(withFamily.text.includes('list.sort.title'), '「会话」页本体渲染出来了（弹窗开在它上面）')
   assert.ok(
     withFamily.text.some((item) => String(item) === 'migrate.family:{"count":1}'),
     '有一条子智能体跟着走时，弹窗里要说明它是跟着父会话进来的',
@@ -3198,7 +3198,9 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   // 卡头这枚开关只在窄屏出现（CSS 藏起来），它是项目栏收成浮层之后唯一的入口
   const toggle = recorded.find((node) => String(node.props?.className) === 'dsm-treeToggle')
   assert.ok(toggle, '卡头有项目栏的窄屏开关')
-  assert.equal(toggle.props['aria-expanded'], false, '默认收起')
+  assert.equal(toggle.props.popoverTarget, tree.props.id, '按钮控制项目菜单')
+  assert.equal(tree.props.popover, 'auto', '原生浮层默认关闭，支持退出键')
+  assert.ok(elementsOf(tree).some((node) => node.props?.placeholder === 'list.project.search'), '项目菜单可搜索')
   assert.equal(toggle.props['aria-controls'], 'dsm-tree', '开关点名它展开的是哪一栏')
 
   /*
@@ -3235,26 +3237,10 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   )
   assert.ok(kidsOf(main).includes(scrim), '挂在主栏里（它铺的就是列表这块）')
 
-  // 点空白 = 点「关闭」：左栏写下与那枚「关闭」相同的状态位与值，右栏同时清成"没选会话"。
-  const closeButton = elementsOf(tree).find(
-    (node) => node.type === 'button' && node.props?.children === 'close',
-  )
-  assert.ok(closeButton, '浮层里要有那枚「关闭」')
   sets.length = 0
-  closeButton.props.onClick()
-  const fromClose = sets.splice(0)
-  assert.deepEqual(
-    fromClose.map((entry) => entry.value),
-    [false],
-    '「关闭」写的是"收起"',
-  )
   scrim.props.onClick()
-  const fromScrim = sets.splice(0)
-  assert.equal(fromScrim.length, 2, '点一下收两层：左栏与右栏')
-  assert.deepEqual(fromScrim[0], fromClose[0], '左栏那一下与「关闭」写的是同一处状态、同一个值')
-  // 只核 id 那一格：产物跑在另一个 vm 上下文里，那边造出来的对象换了原型，deepEqual 会栽在原型上。
-  assert.equal(fromScrim[1].value?.id, null, '右栏清成"没选会话"')
-  assert.notEqual(fromScrim[1].slot, fromScrim[0].slot, '两处各写各的状态位')
+  assert.equal(sets.length, 1, '点击列表遮罩只关闭详情')
+  assert.equal(sets[0].value?.id, null, '详情清成未打开')
 
   // 右栏详情：宽屏一直摆着，没选会话时是一句提示；每行标题那一格是右栏的入口（按钮）
   const inspector = recorded.find((node) =>

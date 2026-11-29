@@ -285,12 +285,6 @@ export function ManagePanel({
    */
   const [sort, setSort] = React.useState<{ key: SessionSortKey; dir: 'asc' | 'desc' }>({ key: 'time', dir: 'desc' })
   /**
-   * 窄屏（页面可用宽 ≤960px）下项目树是否展开成浮动面板。
-   *
-   * 宽屏上这一栏一直摆着，这个值不起作用；CSS 只在容器查询那一档读 `.dsm-treeOpen`。
-   */
-  const [treeOpen, setTreeOpen] = React.useState(false)
-  /**
    * 展开了子智能体的那几条父会话（默认全收）。
    *
    * 只记 id：整库更新之后父行可能已经不在，多留一个 id 没有后果。
@@ -394,6 +388,8 @@ export function ManagePanel({
     setExpandedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
   /** 眼下列出来的那些里能单独勾的（「全选」的作用面与禁用判据）。 */
   const pickable = picking.selectableOf(folded.roots)
+  const listedIds = React.useMemo(() => new Set(listed.map((session) => session.id)), [listed])
+  const pickedListed = picked.filter((id) => listedIds.has(id)).length
   /**
    * 把顶层行画出来，展开的那几条下面接上它们的子智能体（再往下递归：子智能体也可能有自己的子）。
    *
@@ -968,36 +964,19 @@ export function ManagePanel({
       ))}
 
       <div className="dsm-workbench">
-        <SessionTree
-          t={t}
-          total={topLevelTotal}
-          options={projectOptions}
-          value={projectPath}
-          onPick={(path) => setProject?.({ path })}
-          pickState={treePickState}
-          onToggleGroup={toggleProject}
-          onClose={() => setTreeOpen(false)}
-          open={treeOpen}
-          loading={state === null}
-        />
         <div className="dsm-workbenchMain">
           <div className="dsm-card dsm-cardFill">
             <div className="dsm-cardHead">
-              <span className="dsm-cardTitle">{t('manage.title')}</span>
-              {/*
-                窄屏（工作台可用宽 ≤960px）才出现：那一条项目栏收成浮动面板，用这枚按钮打开。宽屏上项目栏
-                一直摆着，CSS 把这枚按钮藏起来（见 styles.ts 的容器查询）。
-              */}
-              <Button
-                className="dsm-treeToggle"
-                variant="outline"
-                size="sm"
-                aria-expanded={treeOpen}
-                aria-controls="dsm-tree"
-                onClick={() => setTreeOpen(true)}
-              >
-                {t('list.tree.open')}
-              </Button>
+              <SessionTree
+                t={t}
+                total={topLevelTotal}
+                options={projectOptions}
+                value={projectPath}
+                onPick={(path) => setProject?.({ path })}
+                pickState={treePickState}
+                onToggleGroup={toggleProject}
+                loading={state === null}
+              />
               <SessionSearch filter={filter} t={t} />
               {state !== null && <SessionFilterMenu filter={filter} t={t} />}
               <span className="dsm-spacer" />
@@ -1008,7 +987,6 @@ export function ManagePanel({
                     : t('list.shown', { shown: folded.roots.length, total: topLevelTotal })}
                 </span>
               )}
-              <span className="dsm-hint">{t('list.selected', { count: picked.length })}</span>
               {/*
                 筛过之后「全选」要的是"这几类都选上"，不是"把看不见的也选上"；不能单独勾的那些也不进来：
                 子智能体跟着父会话走，勾父会话就等于勾了它。这一对与「传输」「迁移」两页是同一个组件。
@@ -1072,9 +1050,16 @@ export function ManagePanel({
               )}
             </SessionListBox>
 
-            <p className="dsm-hint">{t('manage.delete.hint')}</p>
-
-            <div className="dsm-controls">
+            <div className="dsm-controls dsm-bulkActions" hidden={picked.length === 0}>
+              <strong>{t('list.selected', { count: picked.length })}</strong>
+              {pickedListed < picked.length && (
+                <>
+                  <span className="dsm-hint">{t('list.selection.visible', { count: pickedListed })}</span>
+                  <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => picking.retainListed(listedIds)}>
+                    {t('list.selection.retain')}
+                  </Button>
+                </>
+              )}
               {/*
                 归档 / 取消归档 / 重新生成名称 / 迁移：都是"对勾选的这些做一件事"，走官方 `outline`。
                 最后那枚「删除」是破坏性动作，靠 spacer 顶到同一行右端（判据见
@@ -1149,6 +1134,7 @@ export function ManagePanel({
               >
                 {t('manage.delete.action')}
               </Button>
+              <p className="dsm-hint dsm-bulkNote">{t('manage.delete.hint')}</p>
             </div>
             {/* 归档 / 取消归档的进度：逐条走宿主能力，勾一整页时这一段是可感知的。 */}
             {(busy === 'archive' || busy === 'unarchive') &&
@@ -1158,21 +1144,10 @@ export function ManagePanel({
                 <ProgressBlock t={t} progress={progress} />
               ))}
           </div>
-          {/*
-            浮动面板外面那层空白：窄屏有浮动面板打开时（左栏的「项目与筛选」或右侧的「详情」），点它就收起，
-            不必先找到那一层里那枚「关闭」（见 styles.ts 的容器查询）。
-            它接住这一下点击，所以点到的那一行不会顺带被选中、右栏也不会顺带换一条——一次点击只做
-            一件事。它挂在主栏里（不是工作台那一层）：左栏在 960–1180 那一档还是常驻的一列，这一层
-            因此不会盖住它。
-            键盘那条路仍是浮动面板里那两枚「关闭」（这一层 `aria-hidden`、进不了 Tab 序）。
-          */}
           <div
             className="dsm-scrim"
             aria-hidden="true"
-            onClick={() => {
-              setTreeOpen(false)
-              setDetail({ id: null })
-            }}
+            onClick={() => setDetail({ id: null })}
           />
         </div>
 

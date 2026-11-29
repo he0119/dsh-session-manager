@@ -619,21 +619,20 @@ export const CSS = `
   min-width: 0;
   min-height: 0;
 }
-/*
- * 左栏是一张卡片：宽度固定 208px，里面分三段——头、项目清单（自己滚）、筛选。
- * 不用边框竖线而用一张卡，是为了和右边那张列表卡同一套几何（圆角 / 描边 / 内边距）。
- */
 .dsm-tree {
+  inset: auto;
+  margin: 6px;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
   box-sizing: border-box;
-  width: 208px;
-  flex: none;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(360px, calc(100dvh - 24px));
   overflow: hidden;
 }
-.dsm-treeHead { flex: none; }
+.dsm-tree:popover-open { display: flex; flex-direction: column; gap: 8px; }
+.dsm-tree:not(:popover-open) { display: none; }
+.dsm-treeToggle { max-width: min(220px, 100%); }
+.dsm-projectButtonLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsm-treeList {
   flex: 1;
   min-height: 0;
@@ -683,26 +682,14 @@ export const CSS = `
 .dsm-treeCount { flex: none; font-size: 11px; color: var(--dsw-alias-label-secondary, #646a73); font-variant-numeric: tabular-nums; }
 .dsm-treeRow[data-selected='true'] .dsm-treeName { color: var(--dsw-alias-label-primary, #1f2329); font-weight: 500; }
 .dsm-treeRow[data-selected='true'] .dsm-treeCount { color: var(--dsw-alias-brand-primary, #3370ff); }
-/* 宽屏上这枚开关与「关闭」都不出现：左栏一直摆着。 */
-.dsm-treeToggle, .dsm-treeClose { display: none; }
-/*
- * 窄屏项目栏或详情打开时，遮罩铺满会话列表区，点击遮罩收起面板。
- * 点它就收起（见文末的两条容器查询）。
- * 它不画任何东西——浮动面板已经靠宽度与右边那道阴影跟列表分开，再压一层底色只是把下面的列表染灰。
- * 它挂在 .dsm-workbenchMain 里（见 ManagePanel）：左栏在 960–1180 那一档还是常驻的一列，这一层
- * 因此不会盖住它。position / inset / z-index 那三行平时不起作用（display:none 不在布局里），
- * 只有容器查询那一档把它打开时才用得上。
- */
+/* 窄屏详情打开时，点击列表上的遮罩收起详情。 */
 .dsm-scrim {
   display: none;
   position: absolute;
   inset: 0;
   z-index: 5;
 }
-/*
- * 「会话」页右栏：一条会话的详情。宽屏上一直摆着（没选时是一句提示），窄屏收成浮动面板（见文末的
- * 容器查询）。宽度 340 是量出来的：再宽，1600 窗口下列表的标题列就只剩一百多像素。
- */
+/* 详情打开后在宽屏占一列，窄屏覆盖列表。 */
 .dsm-inspector {
   box-sizing: border-box;
   width: 340px;
@@ -713,6 +700,7 @@ export const CSS = `
   gap: 10px;
   overflow: hidden;
 }
+.dsm-inspector[data-empty='true'] { display: none; }
 .dsm-inspectorEmpty {
   flex: 1;
   display: flex;
@@ -778,6 +766,9 @@ export const CSS = `
   background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 6%, transparent);
   box-shadow: inset 2px 0 0 0 var(--dsw-alias-brand-primary, #3370ff);
 }
+.dsm-bulkActions[hidden] { display: none; }
+.dsm-bulkNote { flex-basis: 100%; }
+.dsm-rowManage[data-picked='true'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 8%, transparent); }
 .dsm-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dsm-select, .dsm-file {
   border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.18));
@@ -1569,52 +1560,6 @@ export const CSS = `
   color: var(--dsw-alias-label-primary, #1f2329);
   max-height: 320px; overflow: auto;
 }
-/*
- * 窄屏（这一块自己的宽度 ≤960px）：左栏收成从左边滑出的浮动面板。
- *
- * 960 是量出来的门槛：再窄下去，208px 的左栏 + 列表最少 532px + 16px 间距就装不下了（表会先横向滚）。
- * 浮动面板与左栏是**同一份 DOM**：不渲染两套，项目选中态与筛选标签就不会各说各话。
- */
-@container (max-width: 960px) {
-  .dsm-tree {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 6;
-    width: 280px;
-    display: flex;
-    /* 关着时挪到左边界之外。display 那样切是切不出过渡的，所以换成"一直摆着、看不见"：
-       visibility: hidden 让它不接点击、也不进无障碍树，滑出去 160ms 之后才真的隐藏。 */
-    visibility: hidden;
-    transform: translateX(-100%);
-    transition: transform 160ms ease-out, visibility 0s linear 160ms;
-    border-radius: 0 20px 20px 0;
-    box-shadow: 10px 0 28px color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
-  }
-  .dsm-tree.dsm-treeOpen {
-    visibility: visible;
-    transform: none;
-    transition-delay: 0s;
-  }
-  /*
-   * 这一档左栏自己也成了浮动面板：它一打开，外面那层空白就显形（z-index 比浮动面板低一档，浮动面板里的项目行
-   * 与筛选标签照旧可点）。选择器读的是浮动面板自己那个 dsm-treeOpen 类：状态只有一个出处，JS 里不必
-   * 再同步一份"要不要接点击"。空白跟着浮动面板进出：滑出去的那 160ms 里它还在，免得半路上点到下面的
-   * 列表。
-   */
-  .dsm-tree.dsm-treeOpen ~ .dsm-workbenchMain .dsm-scrim {
-    visibility: visible;
-    transition-delay: 0s;
-  }
-  .dsm-treeToggle, .dsm-treeClose { display: inline-flex; }
-}
-/*
- * 窄屏（这一块自己的宽度 ≤1180px）：右栏从文档流里出来、贴右边浮着；没选会话时整栏不出现。
- *
- * 1180 是量出来的门槛：再窄，208px 的左栏 + 340px 的右栏 + 两边间距之后，列表只剩不到 600px，
- * 六列就不够了（时间列会被压到 120px 以下）。宽窄是同一份 DOM，靠容器查询换位置。
- */
 @container (max-width: 1180px) {
   .dsm-inspector {
     position: absolute;
@@ -1622,7 +1567,7 @@ export const CSS = `
     right: 0;
     bottom: 0;
     z-index: 7;
-    width: 340px;
+    width: min(340px, 100%);
     display: flex;
     /* 与左栏同一套：关着时挪到右边界之外、不可见但还在版上，滑出去之后才隐藏。 */
     visibility: hidden;
@@ -1654,7 +1599,6 @@ export const CSS = `
 }
 /* 少动一点：这一层不想要动画时，收起与滑出都当场完成（与轮次标题那条同一个标准）。 */
 @media (prefers-reduced-motion: reduce) {
-  .dsm-tree,
   .dsm-inspector,
   .dsm-scrim {
     transition: none;

@@ -64,6 +64,8 @@ export const zh = {
   // ---- 传输（导出 / 导入会话包） ----
   'list.clear': '清空',
   'list.selected': '已选 {count}',
+  'list.selection.visible': '当前筛选内 {count} 条',
+  'list.selection.retain': '仅保留当前筛选内的选择',
   'list.selectGroup': '整组勾选／取消：{name}',
   'list.unregisteredDir': '未加入工作区',
   'list.ungroupedTip':
@@ -409,9 +411,10 @@ export const zh = {
   'list.tree.open': '项目',
   'list.project.column': '项目',
   'list.project.all': '全部项目',
+  'list.project.search': '搜索项目名称或路径',
   'list.sort.title': '标题',
   'list.sort.size': '大小',
-  'list.sort.time': '时间',
+  'list.sort.time': '最近活动',
   'list.sort.tip': '点一下按这一列排，再点一下换方向',
   'tag.subagent': '子智能体',
   'tag.subagentTip': '子智能体：侧边栏把它排在父会话下面，所以不单独进工作区，也不算「未分组」。',
@@ -805,6 +808,8 @@ export const en: LocaleDictOf<typeof NS> = {
 
   'list.clear': 'Clear',
   'list.selected': '{count} selected',
+  'list.selection.visible': '{count} in current results',
+  'list.selection.retain': 'Keep only selection in current results',
   'list.selectGroup': 'Select or clear this whole group: {name}',
   'list.unregisteredDir': 'not a workspace yet',
   'list.ungroupedTip':
@@ -1138,9 +1143,10 @@ export const en: LocaleDictOf<typeof NS> = {
   'list.tree.open': 'Projects',
   'list.project.column': 'Project',
   'list.project.all': 'All projects',
+  'list.project.search': 'Search project names or paths',
   'list.sort.title': 'Title',
   'list.sort.size': 'Size',
-  'list.sort.time': 'Time',
+  'list.sort.time': 'Last activity',
   'list.sort.tip': 'Click to sort by this column, click again to reverse',
   'tag.subagent': 'subagent',
   'tag.subagentTip': 'The sidebar sorts it under its parent session, so it never gets a place of its own in a workspace, and never counts as Ungrouped.',
