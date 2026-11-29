@@ -595,7 +595,7 @@ export const CSS = `
 }
 .dsm-empty { padding: 14px; color: var(--dsw-alias-label-secondary, #646a73); }
 /*
- * 工作台：左栏（项目与筛选）+ 列表。整块高度由页面给（.dsm-root 的 flex 列），两边各自滚。
+ * 工作台：项目栏与会话列表。整块高度由页面给（.dsm-root 的 flex 列），两边各自滚。
  *
  * container-type: inline-size 让下面那条 @container 读的是**这一块自己的宽度**，不是窗口宽度：
  * 宿主侧栏可以收起，同一个窗口下页面可用宽能差两百多像素，按窗口分档会在收起侧栏的一瞬间判错。
@@ -683,20 +683,10 @@ export const CSS = `
 .dsm-treeCount { flex: none; font-size: 11px; color: var(--dsw-alias-label-secondary, #646a73); font-variant-numeric: tabular-nums; }
 .dsm-treeRow[data-selected='true'] .dsm-treeName { color: var(--dsw-alias-label-primary, #1f2329); font-weight: 500; }
 .dsm-treeRow[data-selected='true'] .dsm-treeCount { color: var(--dsw-alias-brand-primary, #3370ff); }
-/* 筛选那一段钉在栏底：项目多的时候滚的是上面那份清单，筛选一直在。 */
-.dsm-treeFilters {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 8px;
-  border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
-}
-.dsm-treeFilters .dsm-filters { padding: 0; }
 /* 宽屏上这枚开关与「关闭」都不出现：左栏一直摆着。 */
 .dsm-treeToggle, .dsm-treeClose { display: none; }
 /*
- * 浮动面板外面那层空白：窄屏有浮动面板打开时铺满列表这一块（左栏的「项目与筛选」与右侧「详情」之外那片），
+ * 窄屏项目栏或详情打开时，遮罩铺满会话列表区，点击遮罩收起面板。
  * 点它就收起（见文末的两条容器查询）。
  * 它不画任何东西——浮动面板已经靠宽度与右边那道阴影跟列表分开，再压一层底色只是把下面的列表染灰。
  * 它挂在 .dsm-workbenchMain 里（见 ManagePanel）：左栏在 960–1180 那一档还是常驻的一列，这一层
@@ -1113,22 +1103,27 @@ export const CSS = `
 .dsm-options { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 /* 一枚勾选 + 它自己那句说明：块内 6px（说明属于这枚勾），块与块之间照旧由对话框正文那 20px 管。 */
 .dsm-fieldGroup { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-/*
- * 「会话」页的筛选条：与行上的小标签同一套视觉（一排小胶囊），选中的那一枚用品牌色描边 + 淡填充。
- * 描边与填充都走 token：brand-primary 在深浅两套主题里都是能读出来的强调色，而"选中"这件事同时
- * 由 aria-pressed 表达，所以颜色只是辅助——色觉不同的人靠描边粗细与 aria 状态照样分得清。
- */
-/*
- * 筛选条分两行（见 sessionList.tsx 的 SessionFilterBar）：
- *   第一行 = 「筛选」+ 一排类别胶囊；第二行 = 搜索框 + 那句说明。
- * 为什么不让说明句/搜索框跟胶囊挤一行：它们只要挂在容器右边缘附近，位置就跟着容器的宽度变，而设置
- * 弹窗里那条 15px 的滚动条一进一出就会改宽度——实测旧写法（说明句用 spacer 顶到右端）一次挪 9px，
- * 装了占位滚动条的环境是 15px；改成紧跟胶囊也还是不稳（那一行只剩三十来 px 余量，窄一点就整行换行，
- * 实测换行阈值 30px）。两行之后：胶囊那行的余量宽出九十来 px（阈值 135px），搜索框与说明句都在固定
- * 的左边界上，容器怎么变都不动。
- */
-.dsm-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.dsm-filterSearch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 宿主 MenuSurface 提供底色，覆盖浏览器给原生 popover 添加的实线边框和背景。 */
+.dsm-filterMenu {
+  inset: auto;
+  margin: 6px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.18));
+  background: transparent;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  width: min(244px, calc(100vw - 24px));
+  max-height: min(360px, calc(100dvh - 24px));
+  overflow: auto;
+  box-sizing: border-box;
+}
+.dsm-filterMenuBody { display: grid; gap: 6px; padding: 10px; }
+.dsm-filterOptions { display: grid; gap: 4px; }
+.dsm-filterOption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 30px; }
+.dsm-filterOption label, .dsm-filterCount { font-size: 13px; line-height: 18px; }
+.dsm-filterCount { text-align: end; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary, #646a73); }
+.dsm-filterActions { display: flex; justify-content: space-between; gap: 4px; }
+.dsm-filterSummary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 /* 搜索框：与 .dsm-select / .dsm-file 同一套皮（边框、底色、圆角都走 token）。字号 13px 是内建输入框
    那一档（内建那几页的输入框就是 13px / 行高 18px），比正文小一号。 */
 /*
@@ -1139,28 +1134,6 @@ export const CSS = `
 /* 候选面板里的筛选框：它是面板的主控件，撑满一行（180px 那个宽度是给列表工具栏那一行用的）。改宽属于
    改 .dsm-search 自己，所以挨着它写——上面的候选面板那一段只管那个列表长什么样。 */
 .dsm-candidateFilter { width: 100%; }
-.dsm-filter {
-  appearance: none;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.18));
-  background: none;
-  color: var(--dsw-alias-label-secondary, #646a73);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  border-radius: 6px;
-  padding: 0 8px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.dsm-filter:hover:not([aria-pressed='true']) { color: var(--dsw-alias-label-primary, #1f2329); }
-.dsm-filter[aria-pressed='true'] {
-  color: var(--dsw-alias-label-primary, #1f2329);
-  border-color: var(--dsw-alias-brand-primary, #3370ff);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 12%, transparent);
-}
-.dsm-filter:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #3370ff); outline-offset: 1px; }
-/* 每类各有多少条：数字比标签淡一档，读起来仍走 label-secondary（同 .dsm-tag 的理由）。 */
-.dsm-filterCount { color: var(--dsw-alias-label-secondary, #646a73); margin-left: 5px; }
 /* 勾选框那一层不在这里画：它是官方 Checkbox（Checkbox.module.css 自带 16px 方框、6px 间距与
    焦点环）。原先手写的 .dsm-check 已经删掉。 */
 /*

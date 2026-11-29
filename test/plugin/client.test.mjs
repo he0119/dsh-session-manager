@@ -168,6 +168,7 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
       return [value, set]
     },
     useEffect: () => {},
+    useId: () => 'test-filter-id',
     useRef: (value) => ({ current: value }),
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
@@ -539,6 +540,9 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
          * 用例要核"这条提示写的是什么"，去 `recorded` 里找 `Tooltip` 这个组件元素读 `label`。
          */
         Tooltip: (props) => props.children,
+        MenuSurface: (props) => react.createElement('div', props, props.children),
+        Pill: (props) => react.createElement('span', {}, props.children),
+        IconSlidersTwoOutlineRegular: () => null,
         /*
          * `Checkbox` 的假对象：真的那个是 `<label>` 包 `<input type=checkbox>` 与可见 label。用例核的是
          * 勾选态、禁用态与无障碍名字（`label` 传空串时名字由外面的行 label 兜底）。
@@ -1479,7 +1483,7 @@ test('客户端产物：清单还没到时，底部状态栏说库在哪与「�
   assert.ok(strings(tree).includes('loading'), '项目栏在清单没到时说"读取中…"')
   assert.equal(strings(tree).includes('list.project.all'), false, '不画"全部项目 0"')
   assert.equal(
-    withMeta.recorded.filter((node) => String(node.props?.className) === 'dsm-treeFilters').length,
+    withMeta.recorded.filter((node) => String(node.props?.className) === 'dsm-filterTrigger').length,
     0,
     '筛选芯片也不画（每类都是 0 会读成"这个库没有会话"）',
   )
@@ -1588,7 +1592,7 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
       { id: 's-1', cwd: '/home/u/dev/alpha', createdAt: 3, dir: '/home/u/dev/alpha', bytes: 2048, files: [], ungrouped: false },
       { id: 's-2', cwd: '/home/u/dev/alpha', createdAt: 2, dir: '/home/u/dev/alpha', bytes: 1024, files: [], ungrouped: true },
       { id: 's-3', cwd: '/home/u/dev/beta', createdAt: 1, dir: '/home/u/dev/beta', bytes: 512, files: [], ungrouped: true },
-      { id: 's-4', cwd: '/home/u/dev/beta', createdAt: 0, dir: '/home/u/dev/beta', bytes: 256, files: [], ungrouped: true, hidden: 'blank' },
+      { id: 's-4', cwd: '/home/u/dev/beta', createdAt: 0, dir: '/home/u/dev/beta', bytes: 256, files: [], blank: true, ungrouped: false, hidden: 'blank' },
     ],
     workspaces: [{ id: 'w1', path: '/home/u/dev/alpha', title: '工作区甲', sessionIds: ['s-1'] }],
   }
@@ -1628,13 +1632,13 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   assert.ok(strings(tableHead).includes('list.project.column'), '表头里有一列叫「项目」')
   // 项目树：平铺之后整组处理走"在左栏选一个项目 → 全选"，它代替了组头
   const tree = fresh.mounted.recorded.find((el) => String(el.props?.className ?? '').split(/\s+/).includes('dsm-tree'))
-  assert.ok(tree, '左边有项目与筛选那一栏')
+  assert.ok(tree, '左边有项目栏')
   assert.ok(strings(tree).some((item) => item.includes('list.project.all')), '树上有「全部项目」')
-  assert.ok(strings(tree).some((item) => item.includes('list.filter.label')), '筛选芯片也在这一栏里')
+  assert.ok(fresh.mounted.recorded.some((node) => node.props?.className === 'dsm-filterTrigger'), '会话列表提供类别筛选')
 
   // 标签与「会话」页同一套：没被认领的那几条挂「未分组」，空白那条挂它自己的标签
   assert.ok(text.includes('list.ungrouped'), '「未分组」是行上的标签（不是第二种来源）')
-  assert.ok(text.includes('tag.blank'), '空白那条在行上标出来')
+  assert.ok(rowParts(rows.find((row) => strings(row).includes('s-4'))).tags.includes('tag.blank'), '空白那条在行上标出来')
   // 这一页没有勾不动的行（锁只给子智能体，这一份里没有）：隐藏的那条也能勾——归档 / 删除要它，
   // 迁移那一侧不许它，靠"不进计划 + 弹窗里说明"表达。
   const labels = fresh.mounted.recorded.filter(
@@ -2095,7 +2099,7 @@ test('客户端产物：「会话」页在宿主没有归档能力时禁用入�
   assert.ok(button('manage.delete.action') !== undefined, '删除入口照旧在')
 })
 
-test('客户端产物：「会话」页的筛选条把不匹配的行筛掉，选中态挂在 aria-pressed 上', { skip }, () => {
+test('客户端产物：会话类别菜单反映选中态并筛掉不匹配的行', { skip }, () => {
   // 假钩子点不出 setState（见上面那个用例的注释），所以筛选条也靠"种"：第一个空数组是勾选集、
   // 第二个是筛选条（ManagePanel 里两个 useState([]) 的顺序），这里把它种成「空白」。
   const state = {
@@ -2118,12 +2122,9 @@ test('客户端产物：「会话」页的筛选条把不匹配的行筛掉，�
   const element = component(inject())
   const text = strings(element)
 
-  // 筛选条：一枚「全部」+ 五类，各自带上库里的条数（对整个库数，不随当前筛选跳）
-  const chips = recorded.filter((node) => String(node.props?.className) === 'dsm-filter')
-  assert.equal(chips.length, 6, '「全部」+ 五类')
-  const chip = (label) => chips.find((node) => strings(node).includes(label))
-  assert.deepEqual(chips.map((node) => strings(node).join('')), [
-    'list.filter.all',
+  const menu = recorded.find((node) => String(node.props?.className) === 'dsm-filterMenu')
+  const options = elementsOf(menu).filter((node) => node.type === 'input' && node.props.type === 'checkbox')
+  assert.deepEqual(options.map((node) => node.props['aria-label']), [
     'tag.subagent',
     'tag.blank',
     'tag.archived',
@@ -2136,12 +2137,9 @@ test('客户端产物：「会话」页的筛选条把不匹配的行筛掉，�
     .map((node) => String(node.props.children))
   // 「未分组」只有 1 条（s-live）：s-sub（子智能体）与两条空白都不在侧边栏那一组里——这正是这次的改动
   assert.deepEqual(counts, ['1', '2', '1', '1', '1'], '子智能体 1 / 空白 2 / 已归档 1 / 未分组 1 / 活动中 1')
-  assert.equal(chip('list.filter.all')?.props?.['aria-pressed'], false, '筛着的时候「全部」不是选中态')
-  assert.equal(chip('tag.blank')?.props?.['aria-pressed'], true, '种进去的那一类要显示成选中')
-  assert.equal(chip('tag.subagent')?.props?.['aria-pressed'], false, '没勾的那几类不是选中态')
-  // 每一类的说明走悬浮提示（与行上的标签同一份文案）——提示挂在筛选项外面那层官方 Tooltip 上
-  assert.equal(hintAround(recorded, (kid) => kid === chip('tag.blank')), 'tag.blankTip')
-  assert.equal(hintAround(recorded, (kid) => kid === chip('list.ungrouped')), 'list.ungroupedTip')
+  assert.deepEqual(options.map((node) => node.props.checked), [false, true, false, false, false])
+  const summary = recorded.find((node) => String(node.props?.className) === 'dsm-filterSummary')
+  assert.deepEqual(strings(summary), ['list.filter.selected', 'tag.blank', 'list.filter.clear'])
 
   // 列表：只剩空白那两条（筛选＝任一命中），其余三类不在树上
   const rows = recorded.filter(
@@ -2161,13 +2159,7 @@ test('客户端产物：「会话」页的筛选条把不匹配的行筛掉，�
   // 分母是"顶层会话"：这里 5 条都算（s-sub 虽然是子智能体，但它没有父会话，谁也折不了，自己占一行）
   assert.ok(text.includes('list.shown:{"shown":2,"total":5}'), '筛过之后报出 显示 N / M 条（顶层会话）')
 
-  // 说明句「多选＝任一命中」必须**自己一行**（筛选芯片后面那个 <p>），不能挤在胶囊那一行里。
-  // 挤进去不会报错、不会崩，只会让它跟着容器右边缘跑；胶囊行余量也只剩三十来px、窄一点就整行换行。
-  // 位置这种东西没法在这里量，所以按结构核：它在不在 .dsm-filters 里面。
-  const filterRow = recorded.find((node) => String(node.props?.className) === 'dsm-filters')
-  assert.equal(strings(filterRow).includes('list.filter.hint'), false, '说明句不在胶囊那一行里')
-  const treeFilters = recorded.find((node) => String(node.props?.className) === 'dsm-treeFilters')
-  assert.ok(strings(treeFilters).includes('list.filter.hintAny'), '说明句在项目树的筛选段里、紧跟胶囊')
+  assert.ok(strings(menu).includes('list.filter.hint'))
   // 搜索框本身：值的来源是筛选状态，占位符与无障碍名字走字典（它们是 props，strings() 看不见）。
   // 它现在在卡头（筛选芯片搬进左栏之后，卡头只留这一个列表工具）。
   const search = recorded.find((node) => String(node.props?.className) === 'dsm-search')
@@ -2184,6 +2176,9 @@ test('客户端产物：「会话」页的筛选条把不匹配的行筛掉，�
   assert.equal(search?.props?.placeholder, 'list.filter.search', '占位符说明它搜什么')
   assert.equal(search?.props?.['aria-label'], 'list.filter.search', '搜索框要有无障碍名字')
   const cardHead = recorded.find((node) => String(node.props?.className) === 'dsm-cardHead')
+  const trigger = elementsOf(cardHead).find((node) => node.type === 'button' && node.props.className === 'dsm-filterTrigger')
+  assert.deepEqual(strings(trigger), ['list.filter.active:{"count":1}'])
+  assert.equal(trigger.props.popoverTarget, menu.props.id, '列表卡头的按钮打开对应的浮层')
   assert.ok(
     elementsOf(cardHead).some((node) => String(node.props?.className) === 'dsm-search'),
     '搜索框在卡头里',
@@ -2565,7 +2560,7 @@ test('客户端产物：迁移的「要不要重启」——确认前先说一�
    */
 })
 
-test('客户端产物：「会话」页的筛选条含类别芯片（列表就是整库，迁移也在这一页上）', { skip }, () => {
+test('客户端产物：会话类别菜单显示整库的类别数量', { skip }, () => {
   // 迁移那一页原来只给一个搜索框：它列的是"某个源目录下的候选"，隐藏会话不进候选、五类芯片永远是 0。
   // 源改成"勾中的那些会话"、列表就是整库之后，芯片没有理由少一格——并进会话页的今天，这条核的就是
   // 那一页的筛选条（芯片能筛、行的标签也照旧）。
@@ -2586,9 +2581,8 @@ test('客户端产物：「会话」页的筛选条含类别芯片（列表就�
 
   // 芯片就是「会话」页那五类（判据同一份 FILTER_KEYS）：五枚都在，且都带着条数那枚小字
   // 第一枚是「全部」（＝清空筛选），后面五枚才是类别：与「会话」页同一份 FILTER_KEYS
-  const chips = recorded.filter((node) => String(node.props?.className) === 'dsm-filter')
-  assert.equal(chips.length, 6, '「全部」+ 五类芯片')
-  assert.equal(strings(chips[0]).includes('list.filter.all'), true, '第一枚是「全部」')
+  const trigger = recorded.find((node) => node.type === 'button' && node.props.className === 'dsm-filterTrigger')
+  assert.deepEqual(strings(trigger), ['list.filter.label'])
   assert.deepEqual(
     recorded.filter((node) => String(node.props?.className) === 'dsm-filterCount').map((node) => node.props.children),
     [1, 0, 0, 1, 0],
@@ -4572,8 +4566,8 @@ test('客户端产物：导入那一面没有第二张列表（筛选条、分�
   strings(mounted.registrations[0].component(mounted.registrations[0].registration.inject()))
   const classes = mounted.recorded.map((node) => String(node.props?.className ?? ''))
   for (const [cls, what] of [
-    ['dsm-filter', '筛选芯片'],
-    ['dsm-filterSearch', '搜索框'],
+    ['dsm-filterTrigger', '类别筛选'],
+    ['dsm-search', '搜索框'],
     ['dsm-rowManage', '会话行'],
     ['dsm-groupHead', '组头'],
     ['dsm-list', '列表框'],

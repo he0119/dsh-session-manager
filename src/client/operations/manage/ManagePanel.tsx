@@ -86,6 +86,8 @@ import {
   SessionListEmpty,
   SessionPickTools,
   SessionRow,
+  SessionFilterMenu,
+  SessionFilterSummary,
   SessionSearch,
   SessionStaticRow,
   formatBytes,
@@ -972,7 +974,6 @@ export function ManagePanel({
           options={projectOptions}
           value={projectPath}
           onPick={(path) => setProject?.({ path })}
-          filter={filter}
           pickState={treePickState}
           onToggleGroup={toggleProject}
           onClose={() => setTreeOpen(false)}
@@ -998,6 +999,7 @@ export function ManagePanel({
                 {t('list.tree.open')}
               </Button>
               <SessionSearch filter={filter} t={t} />
+              {state !== null && <SessionFilterMenu filter={filter} t={t} />}
               <span className="dsm-spacer" />
               {(filter.active || projectPath !== null) && (
                 <span className="dsm-hint">
@@ -1019,6 +1021,7 @@ export function ManagePanel({
                 t={t}
               />
             </div>
+            <SessionFilterSummary filter={filter} t={t} />
             <p className="dsm-hint">{t('manage.hint')}</p>
             {/* 能力位还没到（首帧，`/meta` 与 `/state` 都没回来）时先不说结论：那一刻的真相是"还不知道"。 */}
             {facts !== undefined && !archiveAvailable && <p className="dsm-hint">{t('manage.archive.unavailable')}</p>}

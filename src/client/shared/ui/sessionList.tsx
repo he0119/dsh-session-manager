@@ -21,7 +21,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, Input, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, IconSlidersTwoOutlineRegular, Input, MenuSurface, Pill, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { ChevronIcon, SessionIcon, WorkspaceIcon } from './icons.tsx'
 import { Hint } from './Hint.tsx'
@@ -29,6 +29,7 @@ import { lockedParentOf, type NestableSession } from '../logic/groups.ts'
 import { projectLabel, sessionLabel } from '../logic/planRows.ts'
 import {
   attributeKeys,
+  FILTER_KEYS,
   filterCounts,
   matchesFilters,
   type AttributeKey,
@@ -658,49 +659,69 @@ const CHIP_LABELS: Record<FilterKey, TagCopy> = {
   live: ATTRIBUTE_TAGS.live,
 }
 
-export interface SessionFilterBarProps {
-  /**
-   * 列哪几枚类别筛选标签。
-   *
-   * 空数组 = 这一页只给搜索框，例如迁移页：它的列表**本来就是候选**（侧边栏看不见的会话按设计不进
-   * 候选），健康的那几类筛选标签在那页永远是 0，摆出来只会让人以为筛选坏了。
-   */
-  keys: readonly FilterKey[]
+interface SessionFilterProps {
   filter: SessionFilter
   t: Translate
 }
 
-/**
- * 一排类别筛选标签：`筛选` + `全部` + 每类一枚（带条数）。
- *
- * 从 [SessionFilterBar] 拆出来，是因为它现在有两个落点：「会话」页在左侧项目树里，「传输」页仍在
- * 列表上方那一行。拆的是**渲染**，状态仍由页面的 `useSessionFilter()` 持有——两处读同一份。
- */
-export function SessionFilterChips({ keys, filter, t }: SessionFilterBarProps): React.ReactElement {
+/** 类别逐行多选。浏览器负责关闭浮层和归还焦点，勾选时不用关闭。 */
+export function SessionFilterMenu({ filter, t }: SessionFilterProps): React.ReactElement {
+  const id = React.useId()
   return (
-    <div className="dsm-filters">
-      <span className="dsm-hint">{t('list.filter.label')}</span>
-      <button
-        type="button"
-        className="dsm-filter"
-        aria-pressed={filter.filters.length === 0}
-        onClick={filter.clear}
+    <>
+      <Button
+        className="dsm-filterTrigger"
+        variant="outline"
+        size="sm"
+        icon={<IconSlidersTwoOutlineRegular />}
+        popoverTarget={id}
       >
-        {t('list.filter.all')}
-      </button>
-      {keys.map((key) => (
-        <Hint key={key} text={t(CHIP_LABELS[key].tip)}>
-          <button
-            type="button"
-            className="dsm-filter"
-            aria-pressed={filter.filters.includes(key)}
-            onClick={() => filter.toggle(key)}
-          >
-            {t(CHIP_LABELS[key].key)}
-            <span className="dsm-filterCount">{filter.counts[key]}</span>
-          </button>
-        </Hint>
+        {filter.filters.length === 0
+          ? t('list.filter.label')
+          : t('list.filter.active', { count: filter.filters.length })}
+      </Button>
+      <MenuSurface id={id} className="dsm-filterMenu" popover="auto" compact>
+        <div className="dsm-filterMenuBody">
+          <div className="dsm-cardTitle" id={`${id}-title`}>{t('list.filter.categories')}</div>
+          <div className="dsm-hint" id={`${id}-hint`}>{t('list.filter.hint')}</div>
+          <div className="dsm-filterOptions" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
+            {FILTER_KEYS.map((key) => (
+              <Hint key={key} text={t(CHIP_LABELS[key].tip)}>
+                <div className="dsm-filterOption">
+                  <Checkbox
+                    label={t(CHIP_LABELS[key].key)}
+                    checked={filter.filters.includes(key)}
+                    onChange={() => filter.toggle(key)}
+                  />
+                  <span className="dsm-filterCount">{filter.counts[key]}</span>
+                </div>
+              </Hint>
+            ))}
+          </div>
+          <div className="dsm-filterActions">
+            <Button variant="outline" size="sm" disabled={filter.filters.length === 0} onClick={filter.clear}>
+              {t('list.filter.clear')}
+            </Button>
+            <Button variant="outline" size="sm" popoverTarget={id} popoverTargetAction="hide">
+              {t('list.filter.done')}
+            </Button>
+          </div>
+        </div>
+      </MenuSurface>
+    </>
+  )
+}
+
+/** 菜单收起后仍能看到已选类别，清除只影响类别。 */
+export function SessionFilterSummary({ filter, t }: SessionFilterProps): React.ReactElement | null {
+  if (filter.filters.length === 0) return null
+  return (
+    <div className="dsm-filterSummary">
+      <span className="dsm-hint">{t('list.filter.selected')}</span>
+      {FILTER_KEYS.filter((key) => filter.filters.includes(key)).map((key) => (
+        <Pill active key={key}>{t(CHIP_LABELS[key].key)}</Pill>
       ))}
+      <Button variant="outline" size="sm" onClick={filter.clear}>{t('list.filter.clear')}</Button>
     </div>
   )
 }
@@ -722,27 +743,5 @@ export function SessionSearch({ filter, t }: { filter: SessionFilter; t: Transla
       aria-label={t('list.filter.search')}
       onChange={(event) => filter.setQuery(event.target.value)}
     />
-  )
-}
-
-/**
- * 筛选条：一排类别筛选标签，底下一行是搜索框与那句说明。
- *
- * 两行是刻意的：胶囊那一行只剩一百来 px 余量（窄 135px 就会换行），把那句说明或搜索框塞进去，容器
- * 一窄就整块换行、位置乱跳（见 styles.ts 的 .dsm-filters 注释）。搜索框单独一行则两边都固定。
- *
- * 「会话」页不用这条整条：它的筛选标签在左侧项目树里、搜索框在卡头，两处各取上面那一个组件。
- */
-export function SessionFilterBar({ keys, filter, t }: SessionFilterBarProps): React.ReactElement {
-  const chips = keys.length > 0
-  return (
-    <>
-      {chips && <SessionFilterChips keys={keys} filter={filter} t={t} />}
-      <div className="dsm-filterSearch">
-        {!chips && <span className="dsm-hint">{t('list.filter.label')}</span>}
-        <SessionSearch filter={filter} t={t} />
-        {chips && <span className="dsm-hint">{t('list.filter.hint')}</span>}
-      </div>
-    </>
   )
 }
