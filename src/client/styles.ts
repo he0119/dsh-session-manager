@@ -1120,6 +1120,7 @@ export const CSS = `
 .dsm-filterMenuBody { display: grid; gap: 6px; padding: 10px; }
 .dsm-filterOptions { display: grid; gap: 4px; }
 .dsm-filterOption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 30px; }
+.dsm-filterOption label, .dsm-filterCount { font-size: 13px; line-height: 18px; }
 .dsm-filterCount { text-align: end; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary, #646a73); }
 .dsm-filterActions { display: flex; justify-content: space-between; gap: 4px; }
 .dsm-filterSummary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
