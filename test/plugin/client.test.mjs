@@ -2129,6 +2129,11 @@ test('客户端产物：会话类别菜单反映选中态并筛掉不匹配的�
   const text = strings(element)
 
   const menu = recorded.find((node) => String(node.props?.className) === 'dsm-filterMenu')
+  const optionRows = recorded.filter((node) => node.props?.className === 'dsm-filterOption')
+  assert.equal(optionRows.length, 5)
+  for (const row of optionRows) {
+    assert.equal(hintAround(recorded, (child) => child === row), undefined, '类别选项不在页面主体弹出提示')
+  }
   const options = elementsOf(menu).filter((node) => node.type === 'input' && node.props.type === 'checkbox')
   assert.deepEqual(options.map((node) => node.props['aria-label']), [
     'tag.subagent',

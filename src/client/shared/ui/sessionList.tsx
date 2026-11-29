@@ -692,16 +692,14 @@ export function SessionFilterMenu({ filter, t }: SessionFilterProps): React.Reac
           <div className="dsm-hint" id={`${id}-hint`}>{t('list.filter.hint')}</div>
           <div className="dsm-filterOptions" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
             {FILTER_KEYS.map((key) => (
-              <Hint key={key} text={t(CHIP_LABELS[key].tip)}>
-                <div className="dsm-filterOption">
-                  <Checkbox
-                    label={t(CHIP_LABELS[key].key)}
-                    checked={filter.filters.includes(key)}
-                    onChange={() => filter.toggle(key)}
-                  />
-                  <span className="dsm-filterCount">{filter.counts[key]}</span>
-                </div>
-              </Hint>
+              <div className="dsm-filterOption" key={key}>
+                <Checkbox
+                  label={t(CHIP_LABELS[key].key)}
+                  checked={filter.filters.includes(key)}
+                  onChange={() => filter.toggle(key)}
+                />
+                <span className="dsm-filterCount">{filter.counts[key]}</span>
+              </div>
             ))}
           </div>
           <div className="dsm-filterActions">
