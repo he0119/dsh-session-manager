@@ -565,12 +565,14 @@ export function useSessionPicking<S extends PickableSession>(
 export function SessionPickTools({
   selectableCount,
   pickedCount,
+  clearDisabled = false,
   onSelectAll,
   onClear,
   t,
 }: {
   selectableCount: number
   pickedCount: number
+  clearDisabled?: boolean
   onSelectAll: () => void
   onClear: () => void
   t: Translate
@@ -581,7 +583,7 @@ export function SessionPickTools({
       <Button variant="outline" size="sm" onClick={onSelectAll} disabled={selectableCount === 0}>
         {t('list.selectAll')}
       </Button>
-      <Button variant="outline" size="sm" onClick={onClear} disabled={pickedCount === 0}>
+      <Button variant="outline" size="sm" onClick={onClear} disabled={pickedCount === 0 || clearDisabled}>
         {t('list.clear')}
       </Button>
     </>

@@ -1660,7 +1660,6 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   assert.deepEqual(
     actionRow(fresh.mounted).map((el) => strings(el)[0]),
     [
-      'list.clear',
       'manage.archive.action',
       'migrate.action',
       'export.action',
@@ -2009,7 +2008,7 @@ function pickPlacements(node, inside = 'root', out = []) {
   return pickPlacements(node.props?.children, nested, out)
 }
 
-test('客户端产物：列表顶部全选，底部批量栏清空，判据只看列出来的那些', { skip }, () => {
+test('客户端产物：全选与取消全选在列表工具栏并排出现', { skip }, () => {
   // 现象（用户报的）：这一对原来在两个分页各写一遍，且传输页那枚会**变脸**（全勾上了才显示「清空」）。
   // 现在只剩这一张列表，判据见 .agents/notes/implemented/bug-fix/2026-10-08-one-pair-of-pick-tools.md。
   const state = {
@@ -2038,7 +2037,7 @@ test('客户端产物：列表顶部全选，底部批量栏清空，判据只�
     pickPlacements(render().tree),
     [
       { text: 'list.selectAll', where: 'cardHead', disabled: false },
-      { text: 'list.clear', where: 'controls', disabled: true },
+      { text: 'list.clear', where: 'cardHead', disabled: true },
     ],
     '一对常驻的「全选 / 清空」，只有「清空」在没勾东西时禁用',
   )
@@ -2056,7 +2055,7 @@ test('客户端产物：列表顶部全选，底部批量栏清空，判据只�
     pickPlacements(render({ arrays: [['s-alpha'], ['blank']] }).tree),
     [
       { text: 'list.selectAll', where: 'cardHead', disabled: true },
-      { text: 'list.clear', where: 'controls', disabled: false },
+      { text: 'list.clear', where: 'cardHead', disabled: false },
     ],
     '筛空之后「全选」禁用（作用面是列出来的那些），工具不消失',
   )

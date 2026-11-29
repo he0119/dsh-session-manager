@@ -84,6 +84,7 @@ import { dismissRun, startRun } from './runJob.ts'
 import {
   SessionListBox,
   SessionListEmpty,
+  SessionPickTools,
   SessionRow,
   SessionFilterMenu,
   SessionFilterSummary,
@@ -986,13 +987,14 @@ export function ManagePanel({
                     : t('list.shown', { shown: folded.roots.length, total: topLevelTotal })}
                 </span>
               )}
-              {/*
-                筛过之后「全选」要的是"这几类都选上"，不是"把看不见的也选上"；不能单独勾的那些也不进来：
-                子智能体跟着父会话走，勾父会话就等于勾了它。这一对与「传输」「迁移」两页是同一个组件。
-              */}
-              <Button variant="outline" size="sm" disabled={pickable.length === 0} onClick={() => picking.selectAll(listed)}>
-                {t('list.selectAll')}
-              </Button>
+              <SessionPickTools
+                selectableCount={pickable.length}
+                pickedCount={picked.length}
+                clearDisabled={busy !== null}
+                onSelectAll={() => picking.selectAll(listed)}
+                onClear={picking.clear}
+                t={t}
+              />
             </div>
             <SessionFilterSummary filter={filter} t={t} />
             <p className="dsm-hint">{t('manage.hint')}</p>
@@ -1047,9 +1049,6 @@ export function ManagePanel({
 
             <div className="dsm-controls dsm-bulkActions" hidden={picked.length === 0}>
               <strong>{t('list.selected', { count: picked.length })}</strong>
-              <Button variant="outline" size="sm" disabled={picked.length === 0 || busy !== null} onClick={picking.clear}>
-                {t('list.clear')}
-              </Button>
               {pickedListed < picked.length && (
                 <>
                   <span className="dsm-hint">{t('list.selection.visible', { count: pickedListed })}</span>

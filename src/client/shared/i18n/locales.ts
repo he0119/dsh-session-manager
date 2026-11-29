@@ -62,7 +62,7 @@ export const zh = {
   'page.version.tipBuild': '插件版本 {version}，本地构建（git {commit}）',
 
   // ---- 传输（导出 / 导入会话包） ----
-  'list.clear': '清空',
+  'list.clear': '取消全选',
   'list.selected': '已选 {count}',
   'page.moreActions': '更多',
   'list.selection.more': '更多批量操作',
@@ -808,7 +808,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'page.version.tip': 'Plugin version {version}',
   'page.version.tipBuild': 'Plugin version {version}, local build (git {commit})',
 
-  'list.clear': 'Clear',
+  'list.clear': 'Deselect all',
   'list.selected': '{count} selected',
   'page.moreActions': 'More',
   'list.selection.more': 'More bulk actions',
