@@ -37,7 +37,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, IconEllipsisOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, IconChevronDownOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import {
   archiveSessions,
@@ -1061,11 +1061,36 @@ export function ManagePanel({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void doArchive(true)}
+                popoverTarget="dsm-bulk-menu"
                 disabled={busy !== null || picked.length === 0 || !archiveAvailable}
               >
-                {busy === 'archive' ? t('manage.archive.running') : t('manage.archive.action')}
+                {busy === 'archive' || busy === 'unarchive' ? t('manage.archive.running') : t('list.selection.archive')}
+                <IconChevronDownOutlineRegular aria-hidden="true" size={14} />
               </Button>
+              <MenuSurface id="dsm-bulk-menu" className="dsm-actionMenu dsm-bulkMenu" popover="auto" compact>
+                <div className="dsm-actionMenuItems">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    popoverTarget="dsm-bulk-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => void doArchive(true)}
+                    disabled={busy !== null || picked.length === 0 || !archiveAvailable}
+                  >
+                    {t('manage.archive.action')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    popoverTarget="dsm-bulk-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => void doArchive(false)}
+                    disabled={busy !== null || picked.length === 0 || !archiveAvailable}
+                  >
+                    {t('manage.archive.undo')}
+                  </Button>
+                </div>
+              </MenuSurface>
               {/*
                 「迁移」也在这条动作行上：它与归档 / 改名 / 删除是同一句话——"对勾中的这些做一件事"。
                 它开自己的弹窗（目标目录 + 预览 + 确认），所以这里只是一枚按钮。
@@ -1092,34 +1117,14 @@ export function ManagePanel({
               >
                 {busy === 'export' ? t('export.running') : t('export.action')}
               </Button>
-              <Button variant="outline" size="sm" icon={<IconEllipsisOutlineRegular />} popoverTarget="dsm-bulk-menu"
-                disabled={picked.length === 0 || busy !== null} aria-label={t('list.selection.more')}>
-                {t('page.moreActions')}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void doRetitle()}
+                disabled={busy !== null || picked.length === 0 || !retitleAvailable}
+              >
+                {t('manage.retitle.action')}
               </Button>
-              <MenuSurface id="dsm-bulk-menu" className="dsm-actionMenu dsm-bulkMenu" popover="auto" compact>
-                <div className="dsm-actionMenuItems">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    popoverTarget="dsm-bulk-menu"
-                    popoverTargetAction="hide"
-                    onClick={() => void doArchive(false)}
-                    disabled={busy !== null || picked.length === 0 || !archiveAvailable}
-                  >
-                    {busy === 'unarchive' ? t('manage.archive.running') : t('manage.archive.undo')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    popoverTarget="dsm-bulk-menu"
-                    popoverTargetAction="hide"
-                    onClick={() => void doRetitle()}
-                    disabled={busy !== null || picked.length === 0 || !retitleAvailable}
-                  >
-                    {t('manage.retitle.action')}
-                  </Button>
-                </div>
-              </MenuSurface>
               <Button
                 variant="outline"
                 size="sm"

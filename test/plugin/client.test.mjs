@@ -1434,6 +1434,8 @@ test('客户端产物：页头包含同步、导入和页面操作菜单', { ski
 
   const more = headButtons.find((node) => node.props?.popoverTarget === 'dsm-page-actions' && !node.props.popoverTargetAction)
   assert.ok(more, '页头按钮打开页面操作菜单')
+  assert.equal(more.props['aria-label'], 'page.moreActions')
+  assert.deepEqual(strings(more), [], '页面操作按钮只显示图标')
   assert.equal(headButtons.find((node) => node.props?.children === 'import.entry')?.props['data-variant'], 'primary')
   assert.equal(helpButton.props.popoverTargetAction, 'hide', '打开说明时收起菜单')
 
@@ -1660,11 +1662,11 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   assert.deepEqual(
     actionRow(fresh.mounted).map((el) => strings(el)[0]),
     [
+      'list.selection.archive',
       'manage.archive.action',
+      'manage.archive.undo',
       'migrate.action',
       'export.action',
-      'page.moreActions',
-      'manage.archive.undo',
       'manage.retitle.action',
       'manage.delete.action',
     ],

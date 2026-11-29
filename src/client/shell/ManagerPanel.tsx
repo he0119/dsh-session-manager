@@ -484,9 +484,16 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
         >
           {t('import.entry')}
         </Button>
-        <Button className="dsm-headAction" variant="outline" size="sm" icon={<IconEllipsisOutlineRegular />} popoverTarget="dsm-page-actions">
-          {t('page.moreActions')}
-        </Button>
+        <Hint text={t('page.moreActions')}>
+          <Button
+            className="dsm-headAction dsm-pageMenuTrigger"
+            variant="outline"
+            size="sm"
+            icon={<IconEllipsisOutlineRegular />}
+            aria-label={t('page.moreActions')}
+            popoverTarget="dsm-page-actions"
+          />
+        </Hint>
         <MenuSurface id="dsm-page-actions" className="dsm-actionMenu dsm-pageActions" popover="auto" compact>
           <div className="dsm-actionMenuItems">
             <Button variant="outline" size="sm" aria-haspopup="dialog" popoverTarget="dsm-page-actions" popoverTargetAction="hide" onClick={() => setSurface('backup')}>

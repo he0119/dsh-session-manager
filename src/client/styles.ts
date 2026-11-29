@@ -113,6 +113,7 @@ export const CSS = `
  */
 .dsm-headChip { flex: none; white-space: nowrap; }
 .dsm-headAction { flex: none; }
+.dsm-pageMenuTrigger { inline-size: 28px; padding-inline: 0; }
 .dsm-pageActions { position-area: block-end span-inline-start; }
 .dsm-bulkMenu { position-area: block-start span-inline-start; }
 .dsm-actionMenuItems { display: grid; gap: 6px; padding: 8px; }
