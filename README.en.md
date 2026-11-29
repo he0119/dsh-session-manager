@@ -92,10 +92,10 @@ Two limits worth knowing up front:
 
 ## Export and import
 
-- **Export**: tick sessions and click **Export selected**; the browser downloads one `.dshsess`. The
+- **Export**: tick sessions and click **Export**. The browser downloads one `.dshsess`. The
   bundle holds the raw log bytes plus the images and file objects the logs refer to (without them
   the images are broken on another machine). Ticking a parent brings its subagent sessions along.
-- **Import**: **Import…** in the bottom status bar, pick a bundle and a target directory, read the
+- **Import**: click **Import** in the header, pick a bundle and a target directory, read the
   read-only plan, then confirm. You can also drop a `.dshsess` onto the page. Import **never
   overwrites**: a session with the same id already in the library is skipped and reported.
 
