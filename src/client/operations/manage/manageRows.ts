@@ -23,6 +23,7 @@ export interface SortableSession {
   readonly id: string
   readonly title?: string
   readonly createdAt: number
+  readonly lastActiveAt?: number
   readonly bytes: number
   readonly cwd?: string
 }
@@ -61,7 +62,7 @@ export function sortSessions<T extends SortableSession>(rows: readonly T[], sort
       const order = sessionLabel(left).text.localeCompare(sessionLabel(right).text, 'zh')
       return (order === 0 ? left.id.localeCompare(right.id) : order) * direction
     }
-    return (left.createdAt - right.createdAt) * direction
+    return ((left.lastActiveAt ?? left.createdAt) - (right.lastActiveAt ?? right.createdAt)) * direction
   })
 }
 

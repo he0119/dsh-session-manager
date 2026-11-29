@@ -51,8 +51,8 @@ export const zh = {
   // 四件事各自的名字。它既是入口按钮上的字，也是说明页「哪里做什么」那一节的词条：同一个名字在两处
   // 必须一模一样，所以只写一份（原先那套 `page.tab.*` 随页签一起删掉了）。
   'place.sessions': '会话列表',
-  'place.export': '导出所选',
-  'place.import': '导入…',
+  'place.export': '导出',
+  'place.import': '导入',
   'place.sync': '同步',
   'place.backup': '备份与回滚',
   'page.count.sessions': '{count} 个会话',
@@ -62,8 +62,11 @@ export const zh = {
   'page.version.tipBuild': '插件版本 {version}，本地构建（git {commit}）',
 
   // ---- 传输（导出 / 导入会话包） ----
-  'list.clear': '清空',
+  'list.clear': '取消全选',
   'list.selected': '已选 {count}',
+  'list.selection.archive': '归档',
+  'list.selection.visible': '当前筛选内 {count} 条',
+  'list.selection.retain': '仅保留当前筛选内的选择',
   'list.selectGroup': '整组勾选／取消：{name}',
   'list.unregisteredDir': '未加入工作区',
   'list.ungroupedTip':
@@ -73,9 +76,8 @@ export const zh = {
   'list.collapseAll': '全部收起',
   'list.expandAll': '全部展开',
   'list.toggleGroup': '展开／收起这一组：{name}',
-  'export.action': '导出所选',
-  // 状态栏那枚入口（导入与勾选无关，所以它不在动作行上）。
-  'import.entry': '导入…',
+  'export.action': '导出',
+  'import.entry': '导入',
   'export.running': '打包中…',
   'export.done': '已导出 {count} 条会话（{bytes}）。',
   // 附件对象跟着包走（.dshsess v2）：带走几个、多少字节，以及本机库里缺的那几个（缺的这次带不走）。
@@ -215,10 +217,10 @@ export const zh = {
   'problems.title': '问题',
 
   // ---- 备份与回滚 ----
-  // 入口在底部状态栏（`place.backup`），不是页签：三种写操作共同的后悔面不属于其中任何一件动作。
   'backup.title': '备份与回滚',
   // 状态栏那枚入口带份数时说的那句（0 份时只写名字，见 ManagerPanel）。
-  'backup.entry': '备份与回滚（{count}）',
+  'backup.entry': '备份（{count}）',
+  'backup.entryShort': '备份',
   // 删除 / 迁移之后提示里那枚「撤销」：它开的是备份与回滚那面，并且直接摆出这份备份的回滚确认。
   'undo.action': '撤销',
   'undo.tip': '把这次动过的会话搬回去：打开这份备份的回滚确认',
@@ -250,7 +252,7 @@ export const zh = {
 
   // ---- 会话（逐条管理：归档 / 重算名称 / 迁移 / 删除） ----
   'manage.title': '会话库',
-  'manage.hint': '整个会话库都在这里，侧边栏点不到的那些也在。勾选后归档、重算名称、迁移或删除，细节见「说明」。',
+  'manage.hint': '包含侧边栏未显示的会话。',
   'manage.archive.unavailable':
     '这个宿主没有归档能力（只有 Web profile 才有），删除不受影响。',
   'manage.archive.action': '归档所选',
@@ -259,7 +261,7 @@ export const zh = {
   'manage.archive.done': '已归档 {count} 条会话。',
   'manage.archive.undone': '已取消归档 {count} 条会话。',
   'manage.archive.failed': '有 {count} 条没能改（原因见下）：',
-  'manage.retitle.action': '重新生成名称',
+  'manage.retitle.action': '重算标题',
   'manage.retitle.running': '重算名称中…',
   'manage.retitle.unavailable':
     '这个宿主没有会话名称服务（名称是它算出来的），重新生成用不了；其余动作不受影响。',
@@ -336,7 +338,7 @@ export const zh = {
   'manage.transcript.kind.toolResult': '工具结果',
   'manage.transcript.kind.system': '系统',
   'manage.transcript.kind.event': '事件',
-  'manage.delete.action': '删除所选',
+  'manage.delete.action': '删除',
   'manage.delete.dialogTitle': '将要删除',
   'manage.delete.apply': '确认删除',
   'manage.delete.running': '删除中…',
@@ -380,7 +382,7 @@ export const zh = {
   'manage.delete.acknowledge':
     '删掉之后这些会话的日志就没了；需要时去「备份与回滚」恢复。',
   'manage.delete.hint':
-    '删除先把整个会话目录备份到本插件的备份根，再删掉它；还活在宿主内存里的会话删不掉，做法见「说明」。',
+    '删除前会备份。活动中的会话无法删除，详见「说明」。',
   'manage.delete.via': '随父删',
   'manage.delete.viaTip':
     '这条是子智能体：它属于你点名的「{name}」（可能隔了几层），所以跟着一起删——不然它留在盘上，就再也没有入口了。',
@@ -409,9 +411,10 @@ export const zh = {
   'list.tree.open': '项目',
   'list.project.column': '项目',
   'list.project.all': '全部项目',
+  'list.project.search': '搜索项目名称或路径',
   'list.sort.title': '标题',
   'list.sort.size': '大小',
-  'list.sort.time': '时间',
+  'list.sort.time': '最近活动',
   'list.sort.tip': '点一下按这一列排，再点一下换方向',
   'tag.subagent': '子智能体',
   'tag.subagentTip': '子智能体：侧边栏把它排在父会话下面，所以不单独进工作区，也不算「未分组」。',
@@ -433,8 +436,8 @@ export const zh = {
   'help.categories.note': '一条会话可能同时属于几类，行上就挂几枚标签。',
   'help.entry.title': '哪里做什么',
   'help.entry.sessions': '整个会话库都在这里，侧边栏点不到的那些也在：左边按项目筛，中间是平铺的表，行尾可以看详情。勾选后可以归档、重新生成名称、迁移、导出或删除：名称是按整段对话重算的，你手动改过名的与子智能体会话会跳过。迁移把勾中的会话搬到一个目标目录——改写工作目录、挪走日志目录、更新工作区注册表；侧边栏看不见的那几类搬不走，先在列表里单独处理。',
-  'help.entry.export': '列表底部动作行里的「导出所选」：把勾中的会话打成 .dshsess 包交给浏览器下载，不弹窗、不写入磁盘——亲子会话跟着走的那几条也在里面，完成后顶上的提示会报条数、字节与带上的附件对象。',
-  'help.entry.import': '底部状态栏那枚「导入…」：选一个 .dshsess 包（也可以直接把它拖到页面上）与目标目录，先看一份只读计划，确认才把包里的会话放进那个项目；目标目录默认填左栏选中的项目。',
+  'help.entry.export': '勾选会话后，点列表底部的「导出」下载 .dshsess 包。父会话会带上它的子智能体会话。',
+  'help.entry.import': '点页头的「导入」，或把 .dshsess 包拖进页面。选择目标目录并预览，确认后写入。',
   'help.entry.sync': '页头那枚同步状态打开：在几台机器之间同步会话（WebDAV），先给一份只读计划，确认才真的拉取与推送。远端地址、机器名与路径映射在插件设置里改，改完不用重启。会话日志引用的附件对象走远端一个共享目录，字节相同的只传一次：本机缺的取回、远端缺的补上，两边都没有的只报一句（它在计划里不出现）。',
   'help.entry.backup': '底部状态栏那枚「备份与回滚」打开：几个会写入磁盘的操作共同的后悔面，迁移、删除、同步覆盖本机那份之前都会先留一份字节级备份。「回滚」把迁移搬走的那份搬回来（连工作区注册表一起还原），「恢复」只把备份里那份搬回去，注册表不动。',
   'help.where.title': '数据从哪来',
@@ -548,7 +551,7 @@ export const zh = {
   'sync.tag.deleted': '已删除',
   'sync.tidy.check': '顺手整理远端：删掉本机这一格里多余的 {count} 个包（约 {size}）',
   'sync.tidy.action': '整理远端',
-  'sync.settings.action': '插件设置',
+  'sync.settings.action': '设置',
   'sync.config.title': '同步',
   'sync.tidy.acknowledge': '整理会删掉远端多出来的那些包，删了以后不能再从远端取回。',
   'sync.tidy.dialogTitle': '整理远端',
@@ -794,8 +797,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'page.library': 'Session library',
   'page.refresh': 'Refresh',
   'place.sessions': 'Session list',
-  'place.export': 'Export selected',
-  'place.import': 'Import…',
+  'place.export': 'Export',
+  'place.import': 'Import',
   'place.sync': 'Sync',
   'place.backup': 'Backups & rollback',
   'page.count.sessions': '{count} sessions',
@@ -803,8 +806,11 @@ export const en: LocaleDictOf<typeof NS> = {
   'page.version.tip': 'Plugin version {version}',
   'page.version.tipBuild': 'Plugin version {version}, local build (git {commit})',
 
-  'list.clear': 'Clear',
+  'list.clear': 'Deselect all',
   'list.selected': '{count} selected',
+  'list.selection.archive': 'Archive',
+  'list.selection.visible': '{count} in current results',
+  'list.selection.retain': 'Keep only selection in current results',
   'list.selectGroup': 'Select or clear this whole group: {name}',
   'list.unregisteredDir': 'not a workspace yet',
   'list.ungroupedTip':
@@ -814,8 +820,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'list.collapseAll': 'Collapse all',
   'list.expandAll': 'Expand all',
   'list.toggleGroup': 'Expand or collapse this group: {name}',
-  'export.action': 'Export selected',
-  'import.entry': 'Import…',
+  'export.action': 'Export',
+  'import.entry': 'Import',
   'export.running': 'Packing…',
   'export.done': 'Exported {count} sessions ({bytes}).',
   'export.attachments': 'Plus {attachments} attachment objects ({bytes}).',
@@ -951,7 +957,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'problems.title': 'Problems',
 
   'backup.title': 'Backups & rollback',
-  'backup.entry': 'Backups & rollback ({count})',
+  'backup.entry': 'Backups ({count})',
+  'backup.entryShort': 'Backups',
   'undo.action': 'Undo',
   'undo.tip': 'Move the sessions this run touched back: open the rollback confirm for that backup',
   'backup.hint': 'Every migration, import and delete leaves a byte-level backup first; Roll back and Restore put it back.',
@@ -981,7 +988,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'backup.restore.done': 'Restored {sessions} sessions and {files} files (the registry was left untouched).',
 
   'manage.title': 'Session library',
-  'manage.hint': 'The whole library is here, including what the sidebar cannot reach. Tick rows to archive, retitle, migrate or delete; see Help.',
+  'manage.hint': 'Includes sessions hidden from the sidebar.',
   'manage.archive.unavailable':
     'This host cannot archive (Web profile only); deleting still works.',
   'manage.archive.action': 'Archive selected',
@@ -990,7 +997,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'manage.archive.done': 'Archived {count} sessions.',
   'manage.archive.undone': 'Unarchived {count} sessions.',
   'manage.archive.failed': '{count} could not be changed (reasons below):',
-  'manage.retitle.action': 'Regenerate names',
+  'manage.retitle.action': 'Retitle',
   'manage.retitle.running': 'Regenerating…',
   'manage.retitle.unavailable':
     'This host has no session-name service (names are its business), so regenerating is unavailable; everything else still works.',
@@ -1067,7 +1074,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'manage.transcript.kind.toolResult': 'tool result',
   'manage.transcript.kind.system': 'system',
   'manage.transcript.kind.event': 'event',
-  'manage.delete.action': 'Delete selected',
+  'manage.delete.action': 'Delete',
   'manage.delete.dialogTitle': 'About to delete',
   'manage.delete.apply': 'Delete now',
   'manage.delete.running': 'Deleting…',
@@ -1109,7 +1116,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'run.error': 'Did not finish: {reason}',
   'manage.delete.acknowledge':
     'The session logs are gone after this; restore them from Backups & rollback if needed.',
-  'manage.delete.hint': 'Deleting backs the session directory up into this plugin’s backup root first; a live session cannot be deleted — see Help.',
+  'manage.delete.hint': 'Sessions are backed up before deletion. Live sessions cannot be deleted. See Help.',
   'manage.delete.via': 'with parent',
   'manage.delete.viaTip':
     'This is a subagent session: it belongs to “{name}”, one of the sessions you ticked (possibly a few levels up), so it is deleted with it — left behind, it would have no way back in.',
@@ -1138,9 +1145,10 @@ export const en: LocaleDictOf<typeof NS> = {
   'list.tree.open': 'Projects',
   'list.project.column': 'Project',
   'list.project.all': 'All projects',
+  'list.project.search': 'Search project names or paths',
   'list.sort.title': 'Title',
   'list.sort.size': 'Size',
-  'list.sort.time': 'Time',
+  'list.sort.time': 'Last activity',
   'list.sort.tip': 'Click to sort by this column, click again to reverse',
   'tag.subagent': 'subagent',
   'tag.subagentTip': 'The sidebar sorts it under its parent session, so it never gets a place of its own in a workspace, and never counts as Ungrouped.',
@@ -1161,8 +1169,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'help.categories.note': 'One session can fall into several categories, so a row can carry several tags.',
   'help.entry.title': 'What lives where',
   'help.entry.sessions': 'The whole session library is here, including sessions the sidebar cannot reach: the left rail filters by project, the middle is a flat table, and the row end opens details. Ticked rows can be archived, retitled, migrated, exported or deleted: names are redone from the whole conversation, and sessions you renamed by hand or subagent sessions are skipped. Migration moves the ticked sessions into one target directory — it rewrites the recorded working directory, moves the log directory and updates the workspace registry. The rows the sidebar hides cannot move, so deal with them in the list first.',
-  'help.entry.export': 'Export selected, in the action row under the list: packs the ticked sessions into a .dshsess bundle and hands it to the browser — no dialog, nothing written. Sessions that follow their parent come along, and the notice at the top reports the count, bytes and the attachment objects carried.',
-  'help.entry.import': 'Import… in the status bar: pick a .dshsess bundle (you can also drop it onto the page) and a target directory, look at a read-only plan first, and only confirming puts the bundle’s sessions into that project. The target defaults to the project selected on the left.',
+  'help.entry.export': 'Select sessions and click Export below the list to download a .dshsess bundle. Exporting a parent includes its subagent sessions.',
+  'help.entry.import': 'Click Import in the header or drop a .dshsess bundle onto the page. Choose a target directory, preview the plan, then confirm.',
   'help.entry.sync': 'Opened from the sync state in the header: syncs sessions between machines over WebDAV and first shows a read-only plan, pulling and pushing only once you confirm. The remote address, machine names and path mappings are set in the plugin settings, with no restart. Attachment objects referenced by session logs travel through one shared remote folder, and identical bytes are uploaded once: missing ones are fetched, ones the remote lacks are uploaded, and ones nobody has are reported in one line (they never show up in the plan).',
   'help.entry.backup': 'Opened from Backups & rollback in the status bar: the undo surface shared by the operations that write, where every migration, delete and overwrite of this machine’s copy leaves a byte-level backup first. Roll back brings back what a migration moved (the workspace registry included); Restore only moves the backed-up copy back and leaves the registry alone.',
   'help.where.title': 'Where the data comes from',
@@ -1265,7 +1273,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'sync.tag.deleted': 'Deleted',
   'sync.tidy.check': 'Also tidy the remote: delete {count} redundant bundles in this machine’s cell (~{size})',
   'sync.tidy.action': 'Tidy remote',
-  'sync.settings.action': 'Plugin settings',
+  'sync.settings.action': 'Settings',
   'sync.config.title': 'Sync',
   'sync.tidy.acknowledge': 'Tidying deletes the extra packages on the remote; once deleted they cannot be fetched back.',
   'sync.tidy.dialogTitle': 'Tidy the remote',

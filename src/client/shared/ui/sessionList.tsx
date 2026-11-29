@@ -42,6 +42,7 @@ import type { SessionManagerKey, Translate } from '../i18n/locales.ts'
 export interface RowSession extends SessionFacts {
   readonly cwd?: string
   readonly createdAt: number
+  readonly lastActiveAt?: number
   readonly bytes: number
   /** 子智能体挂在哪条会话下面（平铺之后用来提示"父在别的项目里"，见 planRows.parentDirNote）。 */
   readonly parentSession?: string
@@ -318,6 +319,7 @@ export function SessionRow({
   return (
     <Row
       className={`${ROW_CLASS[variant]}${nestClass(depth)}`}
+      {...(interactive ? { 'data-picked': checked } : {})}
       {...(opened ? { 'data-opened': 'true' } : {})}
       {...(interactive ? { onClick: openDetailOf(onOpenDetail) } : {})}
     >
@@ -364,7 +366,7 @@ export function SessionRow({
         </Hint>
       )}
       <span className="dsm-meta">{formatBytes(session.bytes)}</span>
-      <span className="dsm-meta">{formatTime(session.createdAt)}</span>
+      <span className="dsm-meta">{formatTime(variant === 'manage' ? session.lastActiveAt ?? session.createdAt : session.createdAt)}</span>
     </Row>
   )
 }
@@ -487,6 +489,8 @@ export interface SessionPicking<S extends PickableSession> {
   readonly selectAll: (listed: readonly S[]) => void
   /** 清空整个勾选集（眼下的勾选可能包含被筛掉的行，所以不是"清掉列出来的那些"）。 */
   readonly clear: () => void
+  /** 从勾选集中移除当前列表之外的会话。 */
+  readonly retainListed: (ids: ReadonlySet<string>) => void
 }
 
 export function useSessionPicking<S extends PickableSession>(
@@ -534,7 +538,9 @@ export function useSessionPicking<S extends PickableSession>(
 
   const clear = (): void => setSelected([])
 
-  return { picked, lockOf, selectableOf, toggle, toggleGroup, selectAll, clear }
+  const retainListed = (ids: ReadonlySet<string>): void => setSelected((current) => current.filter((id) => ids.has(id)))
+
+  return { picked, lockOf, selectableOf, toggle, toggleGroup, selectAll, clear, retainListed }
 }
 
 
@@ -559,12 +565,14 @@ export function useSessionPicking<S extends PickableSession>(
 export function SessionPickTools({
   selectableCount,
   pickedCount,
+  clearDisabled = false,
   onSelectAll,
   onClear,
   t,
 }: {
   selectableCount: number
   pickedCount: number
+  clearDisabled?: boolean
   onSelectAll: () => void
   onClear: () => void
   t: Translate
@@ -575,7 +583,7 @@ export function SessionPickTools({
       <Button variant="outline" size="sm" onClick={onSelectAll} disabled={selectableCount === 0}>
         {t('list.selectAll')}
       </Button>
-      <Button variant="outline" size="sm" onClick={onClear} disabled={pickedCount === 0}>
+      <Button variant="outline" size="sm" onClick={onClear} disabled={pickedCount === 0 || clearDisabled}>
         {t('list.clear')}
       </Button>
     </>
@@ -686,16 +694,14 @@ export function SessionFilterMenu({ filter, t }: SessionFilterProps): React.Reac
           <div className="dsm-hint" id={`${id}-hint`}>{t('list.filter.hint')}</div>
           <div className="dsm-filterOptions" role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`}>
             {FILTER_KEYS.map((key) => (
-              <Hint key={key} text={t(CHIP_LABELS[key].tip)}>
-                <div className="dsm-filterOption">
-                  <Checkbox
-                    label={t(CHIP_LABELS[key].key)}
-                    checked={filter.filters.includes(key)}
-                    onChange={() => filter.toggle(key)}
-                  />
-                  <span className="dsm-filterCount">{filter.counts[key]}</span>
-                </div>
-              </Hint>
+              <div className="dsm-filterOption" key={key}>
+                <Checkbox
+                  label={t(CHIP_LABELS[key].key)}
+                  checked={filter.filters.includes(key)}
+                  onChange={() => filter.toggle(key)}
+                />
+                <span className="dsm-filterCount">{filter.counts[key]}</span>
+              </div>
             ))}
           </div>
           <div className="dsm-filterActions">

@@ -32,6 +32,7 @@ export interface SessionSummary {
   title?: string
   cwd?: string
   createdAt: number
+  lastActiveAt?: number
   dir: string
   /**
    * 外壳侧边栏会把它放进「未分组」那一组（宿主按 `src/shared/visibility.ts` 的 `isUngrouped()` 算好发过来）。

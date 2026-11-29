@@ -37,7 +37,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, IconChevronDownOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import {
   archiveSessions,
@@ -285,12 +285,6 @@ export function ManagePanel({
    */
   const [sort, setSort] = React.useState<{ key: SessionSortKey; dir: 'asc' | 'desc' }>({ key: 'time', dir: 'desc' })
   /**
-   * 窄屏（页面可用宽 ≤960px）下项目树是否展开成浮动面板。
-   *
-   * 宽屏上这一栏一直摆着，这个值不起作用；CSS 只在容器查询那一档读 `.dsm-treeOpen`。
-   */
-  const [treeOpen, setTreeOpen] = React.useState(false)
-  /**
    * 展开了子智能体的那几条父会话（默认全收）。
    *
    * 只记 id：整库更新之后父行可能已经不在，多留一个 id 没有后果。
@@ -394,6 +388,8 @@ export function ManagePanel({
     setExpandedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
   /** 眼下列出来的那些里能单独勾的（「全选」的作用面与禁用判据）。 */
   const pickable = picking.selectableOf(folded.roots)
+  const listedIds = React.useMemo(() => new Set(listed.map((session) => session.id)), [listed])
+  const pickedListed = picked.filter((id) => listedIds.has(id)).length
   /**
    * 把顶层行画出来，展开的那几条下面接上它们的子智能体（再往下递归：子智能体也可能有自己的子）。
    *
@@ -968,36 +964,19 @@ export function ManagePanel({
       ))}
 
       <div className="dsm-workbench">
-        <SessionTree
-          t={t}
-          total={topLevelTotal}
-          options={projectOptions}
-          value={projectPath}
-          onPick={(path) => setProject?.({ path })}
-          pickState={treePickState}
-          onToggleGroup={toggleProject}
-          onClose={() => setTreeOpen(false)}
-          open={treeOpen}
-          loading={state === null}
-        />
         <div className="dsm-workbenchMain">
           <div className="dsm-card dsm-cardFill">
             <div className="dsm-cardHead">
-              <span className="dsm-cardTitle">{t('manage.title')}</span>
-              {/*
-                窄屏（工作台可用宽 ≤960px）才出现：那一条项目栏收成浮动面板，用这枚按钮打开。宽屏上项目栏
-                一直摆着，CSS 把这枚按钮藏起来（见 styles.ts 的容器查询）。
-              */}
-              <Button
-                className="dsm-treeToggle"
-                variant="outline"
-                size="sm"
-                aria-expanded={treeOpen}
-                aria-controls="dsm-tree"
-                onClick={() => setTreeOpen(true)}
-              >
-                {t('list.tree.open')}
-              </Button>
+              <SessionTree
+                t={t}
+                total={topLevelTotal}
+                options={projectOptions}
+                value={projectPath}
+                onPick={(path) => setProject?.({ path })}
+                pickState={treePickState}
+                onToggleGroup={toggleProject}
+                loading={state === null}
+              />
               <SessionSearch filter={filter} t={t} />
               {state !== null && <SessionFilterMenu filter={filter} t={t} />}
               <span className="dsm-spacer" />
@@ -1008,14 +987,10 @@ export function ManagePanel({
                     : t('list.shown', { shown: folded.roots.length, total: topLevelTotal })}
                 </span>
               )}
-              <span className="dsm-hint">{t('list.selected', { count: picked.length })}</span>
-              {/*
-                筛过之后「全选」要的是"这几类都选上"，不是"把看不见的也选上"；不能单独勾的那些也不进来：
-                子智能体跟着父会话走，勾父会话就等于勾了它。这一对与「传输」「迁移」两页是同一个组件。
-              */}
               <SessionPickTools
                 selectableCount={pickable.length}
                 pickedCount={picked.length}
+                clearDisabled={busy !== null}
                 onSelectAll={() => picking.selectAll(listed)}
                 onClear={picking.clear}
                 t={t}
@@ -1072,48 +1047,50 @@ export function ManagePanel({
               )}
             </SessionListBox>
 
-            <p className="dsm-hint">{t('manage.delete.hint')}</p>
-
-            <div className="dsm-controls">
-              {/*
-                归档 / 取消归档 / 重新生成名称 / 迁移：都是"对勾选的这些做一件事"，走官方 `outline`。
-                最后那枚「删除」是破坏性动作，靠 spacer 顶到同一行右端（判据见
-                .agents/notes/implemented/architecture/2026-10-07-card-actions-live-in-a-footer-row.md）。
-
-                这一页**不用官方缺省的 `ghost`**：它是"无边框无底色"，一行动作并排时整行看起来就是一段
-                灰字（真实 dev GUI 里量到 `border-width: 0px`，鼠标放上去才认得出来是按钮），旁边内建的
-                「打开配置文件」反倒是带边的 `outline`（量到 `border: rgba(0, 0, 0, 0.12) 1px`）。所以凡是
-                用官方 `Button` 的地方都给轮廓：主动作 `primary`、其余 `outline`。判据与取舍见
-                .agents/notes/implemented/bug-fix/2026-10-16-actions-carry-their-frame.md。
-              */}
+            <div className="dsm-controls dsm-bulkActions" hidden={picked.length === 0}>
+              <strong>{t('list.selected', { count: picked.length })}</strong>
+              {pickedListed < picked.length && (
+                <>
+                  <span className="dsm-hint">{t('list.selection.visible', { count: pickedListed })}</span>
+                  <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => picking.retainListed(listedIds)}>
+                    {t('list.selection.retain')}
+                  </Button>
+                </>
+              )}
+              <span className="dsm-spacer" />
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void doArchive(true)}
+                popoverTarget="dsm-bulk-menu"
                 disabled={busy !== null || picked.length === 0 || !archiveAvailable}
               >
-                {busy === 'archive' ? t('manage.archive.running') : t('manage.archive.action')}
+                {busy === 'archive' || busy === 'unarchive' ? t('manage.archive.running') : t('list.selection.archive')}
+                <IconChevronDownOutlineRegular aria-hidden="true" size={14} />
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void doArchive(false)}
-                disabled={busy !== null || picked.length === 0 || !archiveAvailable}
-              >
-                {busy === 'unarchive' ? t('manage.archive.running') : t('manage.archive.undo')}
-              </Button>
-              {/*
-                重新生成名称与归档同属"对勾选的这些做一件事"，所以放在同一条动作行上（见 styles.ts 的
-                `.dsm-controls`）；破坏性的「删除」仍在 spacer 之后那一头。
-              */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void doRetitle()}
-                disabled={busy !== null || picked.length === 0 || !retitleAvailable}
-              >
-                {t('manage.retitle.action')}
-              </Button>
+              <MenuSurface id="dsm-bulk-menu" className="dsm-actionMenu dsm-bulkMenu" popover="auto" compact>
+                <div className="dsm-actionMenuItems">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    popoverTarget="dsm-bulk-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => void doArchive(true)}
+                    disabled={busy !== null || picked.length === 0 || !archiveAvailable}
+                  >
+                    {t('manage.archive.action')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    popoverTarget="dsm-bulk-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => void doArchive(false)}
+                    disabled={busy !== null || picked.length === 0 || !archiveAvailable}
+                  >
+                    {t('manage.archive.undo')}
+                  </Button>
+                </div>
+              </MenuSurface>
               {/*
                 「迁移」也在这条动作行上：它与归档 / 改名 / 删除是同一句话——"对勾中的这些做一件事"。
                 它开自己的弹窗（目标目录 + 预览 + 确认），所以这里只是一枚按钮。
@@ -1130,7 +1107,7 @@ export function ManagePanel({
                 导出**不问**：它只把已有字节打成包给浏览器下载，不改本机任何东西。所以这一枚按下去就做，
                 完成之后那一条提示报出包里有几条、多少字节、带走了几个附件对象。包里带什么就是列表里
                 勾的那几个（父子会话跟着走的那几条也在），列表上「已选 N」与之一致。
-                导入不在这条行上：它跟勾选无关，在底部状态栏（见 ManagerPanel）。
+                导入属于会话库，入口在页头。
               */}
               <Button
                 variant="outline"
@@ -1140,7 +1117,14 @@ export function ManagePanel({
               >
                 {busy === 'export' ? t('export.running') : t('export.action')}
               </Button>
-              <span className="dsm-spacer" />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void doRetitle()}
+                disabled={busy !== null || picked.length === 0 || !retitleAvailable}
+              >
+                {t('manage.retitle.action')}
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
@@ -1149,6 +1133,7 @@ export function ManagePanel({
               >
                 {t('manage.delete.action')}
               </Button>
+              <p className="dsm-hint dsm-bulkNote">{t('manage.delete.hint')}</p>
             </div>
             {/* 归档 / 取消归档的进度：逐条走宿主能力，勾一整页时这一段是可感知的。 */}
             {(busy === 'archive' || busy === 'unarchive') &&
@@ -1158,21 +1143,10 @@ export function ManagePanel({
                 <ProgressBlock t={t} progress={progress} />
               ))}
           </div>
-          {/*
-            浮动面板外面那层空白：窄屏有浮动面板打开时（左栏的「项目与筛选」或右侧的「详情」），点它就收起，
-            不必先找到那一层里那枚「关闭」（见 styles.ts 的容器查询）。
-            它接住这一下点击，所以点到的那一行不会顺带被选中、右栏也不会顺带换一条——一次点击只做
-            一件事。它挂在主栏里（不是工作台那一层）：左栏在 960–1180 那一档还是常驻的一列，这一层
-            因此不会盖住它。
-            键盘那条路仍是浮动面板里那两枚「关闭」（这一层 `aria-hidden`、进不了 Tab 序）。
-          */}
           <div
             className="dsm-scrim"
             aria-hidden="true"
-            onClick={() => {
-              setTreeOpen(false)
-              setDetail({ id: null })
-            }}
+            onClick={() => setDetail({ id: null })}
           />
         </div>
 

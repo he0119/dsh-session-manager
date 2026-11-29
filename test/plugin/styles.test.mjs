@@ -410,7 +410,7 @@ test('页头是一条工具条：16px/500 的标题、页签与页面级动作�
   assert.notEqual(head, null, '找不到 .dsm-head 规则')
   assert.match(head, /display:\s*flex/, '页头是横向一条')
   assert.match(head, /align-items:\s*center/, '标题、页签、动作按中线对齐')
-  assert.match(head, /gap:\s*16px/, '几块之间 16px，与页面块间距同档')
+  assert.match(head, /gap:\s*8px/, '页头按钮和换行保持 8px 间距')
   assert.match(head, /flex-wrap:\s*wrap/, '窄到放不下时换行，而不是把动作挤出可视区')
   assert.doesNotMatch(head, /flex-direction:\s*column/, '标题与页签是同排的工具条，不该退回上下两行')
 
@@ -519,68 +519,13 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
   )
 })
 
-test('左栏项目树：208px 宽，窄到 960px 收成浮层', () => {
-  const tree = ruleBody('.dsm-tree')
-  assert.match(tree, /width:\s*208px/, '左栏是固定 208px，不跟着窗口拉长')
-  assert.match(tree, /box-sizing:\s*border-box/, '内边距要算在 208px 里（否则实测 238px）')
-  const at = css.indexOf('@container (max-width: 960px)')
-  assert.notEqual(at, -1, '窄屏分档读的是工作台自己的宽度（容器查询），不是窗口宽度')
-  const narrow = css.slice(at)
-  assert.match(narrow, /\.dsm-tree\s*\{[^}]*position:\s*absolute/, '窄屏左栏从文档流里出来，盖在列表上')
-  // 进出要能演出来：display 那样切是切不出过渡的，所以关着时是"挪到边界之外 + 看不见"。
-  assert.match(narrow, /\.dsm-tree\s*\{[^}]*visibility:\s*hidden/, '关着时不接点击、也不进无障碍树')
-  assert.match(narrow, /\.dsm-tree\s*\{[^}]*transform:\s*translateX\(-100%\)/, '关着时挪到左边界之外')
-  assert.match(
-    narrow,
-    /\.dsm-tree\s*\{[^}]*transition:\s*transform 160ms/,
-    '滑进来 / 滑出去都有过渡（display 切不出来）',
-  )
-  assert.match(
-    narrow,
-    /\.dsm-tree\s*\{[^}]*visibility 0s linear 160ms/,
-    '滑完 160ms 才真的隐藏，否则收起那一半会先消失',
-  )
-  assert.match(narrow, /\.dsm-tree\.dsm-treeOpen\s*\{[^}]*visibility:\s*visible/, '打开时现形')
-  assert.match(narrow, /\.dsm-tree\.dsm-treeOpen\s*\{[^}]*transform:\s*none/, '打开时滑到终点')
-  assert.match(
-    narrow,
-    /\.dsm-treeToggle,\s*\.dsm-treeClose\s*\{\s*display:\s*inline-flex/,
-    '卡头的开关与浮层里的关闭键只在窄屏出现',
-  )
-  // 浮层外面那层空白：点它收起，不必先找到那一层里那枚「关闭」。它铺在主栏里（不是工作台那一层：
-  // 左栏在 960–1180 那一档还是常驻的一列），宽屏与没有浮层时不显示；两档各有一条"什么时候显形"。
-  const scrim = ruleBody('.dsm-scrim')
-  assert.notEqual(scrim, null, '找不到浮层外面那层空白')
-  assert.match(scrim, /display:\s*none/, '宽屏上没有这一层')
-  assert.match(scrim, /position:\s*absolute/, '显形时铺在主栏上，不占流')
-  assert.match(scrim, /inset:\s*0/, '四边贴住主栏：浮层之外那块空白全归它')
-  assert.match(scrim, /z-index:\s*5/, '比两层浮层都低一档（左栏 6、右栏 7）')
-  assert.match(ruleBody('.dsm-workbenchMain'), /position:\s*relative/, '主栏是它的定位参照')
-  assert.match(
-    narrow,
-    /\.dsm-tree\.dsm-treeOpen ~ \.dsm-workbenchMain \.dsm-scrim\s*\{\s*visibility:\s*visible/,
-    '左栏成了浮层（≤960）而且打开时，那层空白显形',
-  )
-  // 少动一点：这一层不想要动画时，滑出与收起都当场完成（与轮次标题那条同一个标准）。
-  assert.match(
-    css,
-    /@media \(prefers-reduced-motion: reduce\) \{\s*\.dsm-tree,\s*\.dsm-inspector,\s*\.dsm-scrim\s*\{\s*transition:\s*none/,
-    'prefers-reduced-motion 时不要过渡',
-  )
-  const wide = css.slice(css.indexOf('@container (max-width: 1180px)'))
-  assert.match(
-    wide,
-    /\.dsm-workbench:has\(\.dsm-inspector\[data-empty='false'\]\) \.dsm-scrim\s*\{\s*visibility:\s*visible/,
-    '右栏成了浮层（≤1180）而且真的摆着一条会话时，那层空白显形',
-  )
-  // 空白自己不画东西，但它要陪浮层演完收起那一段：晚 160ms 才让出点击。
-  assert.match(wide, /\.dsm-scrim\s*\{[^}]*display:\s*block/, '窄屏这一档它一直在版上')
-  assert.match(wide, /\.dsm-scrim\s*\{[^}]*visibility:\s*hidden/, '没有浮层时它不可见')
-  assert.match(
-    wide,
-    /\.dsm-scrim\s*\{[^}]*transition:\s*visibility 0s linear 160ms/,
-    '收起动画演完才隐藏',
-  )
+test('项目菜单按需展开，详情和批量栏随状态出现', () => {
+  assert.match(ruleBody('.dsm-tree'), /position-area:\s*block-end/, '项目菜单跟随入口')
+  assert.match(ruleBody('.dsm-tree:popover-open'), /display:\s*flex/, '在原生浮层打开时显示内容')
+  assert.match(ruleBody('.dsm-tree:not(:popover-open)'), /display:\s*none/, '项目菜单关闭时让出列表空间')
+  assert.match(ruleBody(".dsm-inspector[data-empty='true']"), /display:\s*none/, '未打开详情时让出列表空间')
+  assert.match(ruleBody('.dsm-bulkActions[hidden]'), /display:\s*none/, '无选择时隐藏批量操作')
+  assert.match(ruleBody('.dsm-scrim'), /position:\s*absolute/, '窄屏遮罩不挤压列表')
 })
 
 test('平铺表的表头与行用同一套列宽', () => {

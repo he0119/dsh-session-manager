@@ -454,31 +454,9 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
           <span className="dsm-dropVeilPill">{t('import.dropVeil')}</span>
         </div>
       )}
-      {/*
-        页头是一条**工具条**：标题、同步状态、页面级动作排在同一行。
-
-        为什么不再用「标题一行 + 说明一行」那种设置页的形状：这一页现在从侧栏进来，占的是整块主栏，
-        不是设置弹窗里的一格。宽屏上那两行会把列表往下推 60px，而库路径与条数每天都在看、却要占掉
-        一行；挪到底部状态栏之后，视线从列表移到底部才看它，正好。
-
-        标题右边那枚是所有入口里**唯一会自己变**的东西：同步配没配、这一趟跑完没有。原来它藏在页签
-        里，跑完关掉窗口再回来默认停在「会话」，不点进去就不知道昨晚那趟成没成。它**不看"配没配"**：
-        恰恰是没配的时候最需要它（点开那面会说要填什么、去哪儿填）。
-
-        「插件设置」仍在标题这一行：配置挂在**插件页**上（`plugins.bundle.config`，见 PluginConfigCard），
-        不在这一页。「刷新」也搬到这里——它重读整页的状态（`/meta` + `/state`），不属于任何一面。
-        宿主没装插件管理器时禁用（点了没反应比禁用更糟）。
-      */}
       <header className="dsm-head">
         <h2 className="dsm-title">{t('page.title')}</h2>
-        {/*
-          悬浮提示补一句"这个颜色是什么意思"：黄点说清几条没做到 / 要重启，绿点说清自动推送开着。
-          颜色读屏读不到、也常被一眼扫过，理由得有一句话接着。
-        */}
-        {/*
-          提示从一行变成几行：先说这个按钮干什么、再说为什么是这个颜色，最后把那几条没做到的原话
-          摆出来（前 3 条 + "还有 N 条"）。只报"1 条没做到"而不说哪一条，等于把疑问留给用户。
-        */}
+        <span className="dsm-spacer" />
         <Hint text={chipReason ?? undefined}>
           <Button
             className="dsm-headChip"
@@ -496,41 +474,27 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
             {syncLabel}
           </Button>
         </Hint>
-        <span className="dsm-spacer" />
-        {/*
-          说明是一次性读的参考，不占入口：页头这枚 `?` 把它开成弹窗，关掉就回到列表。
-          按钮只有「?」一个字，悬浮提示与无障碍名字走字典。
-        */}
-        <Hint text={t('page.help.open')} side="bottom">
-          <Button
-            className="dsm-headAction"
-            variant="outline"
-            size="sm"
-            aria-label={t('page.help.open')}
-            aria-haspopup="dialog"
-            aria-expanded={surface === 'help'}
-            onClick={() => setSurface('help')}
-          >
-            ?
-          </Button>
-        </Hint>
         <Button
           className="dsm-headAction"
-          variant="outline"
+          variant="primary"
           size="sm"
-          onClick={() => void load()}
-          disabled={busy}
+          aria-haspopup="dialog"
+          aria-expanded={surface === 'import'}
+          onClick={() => setSurface('import')}
         >
+          {t('import.entry')}
+        </Button>
+        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
+          {backupCount !== undefined && backupCount > 0 ? t('backup.entry', { count: backupCount }) : t('backup.entryShort')}
+        </Button>
+        <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
           {busy ? t('loading') : t('page.refresh')}
         </Button>
-        <Button
-          className="dsm-headAction"
-          variant="outline"
-          size="sm"
-          onClick={() => getNavigationApi()?.openPackage()}
-          disabled={getNavigationApi() === undefined}
-        >
+        <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
           {t('sync.settings.action')}
+        </Button>
+        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'help'} onClick={() => setSurface('help')}>
+          {t('page.help.open')}
         </Button>
       </header>
 
@@ -710,26 +674,6 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
             </Button>
           </Hint>
         )}
-        <Button
-          className="dsm-statusAction"
-          variant="outline"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-expanded={surface === 'import'}
-          onClick={() => setSurface('import')}
-        >
-          {t('import.entry')}
-        </Button>
-        <Button
-          className="dsm-statusAction"
-          variant="outline"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-expanded={surface === 'backup'}
-          onClick={() => setSurface('backup')}
-        >
-          {backupCount !== undefined && backupCount > 0 ? t('backup.entry', { count: backupCount }) : t('place.backup')}
-        </Button>
         <Hint text={versionTip} side="top">
           <span className="dsm-statusVersion">{version}</span>
         </Hint>

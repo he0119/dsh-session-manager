@@ -1,13 +1,5 @@
 /**
- * 「会话」页左侧的项目选择栏。
- *
- * 为什么有它：平铺表格之后，组头里的"这条属于哪个项目"变成了一列，可"只看某个项目""把这个项目整组
- * 归档"就没了落脚点。项目树把这个落脚点放回列表旁边：点项目 = 只看它，鼠标停在项目行上出现勾选框 =
- * 整组勾选（作用面与卡头的「全选」一致，都是**眼下筛出来的**那些）。
- *
- * 窄屏（页面可用宽 ≤960px）这一栏收成**浮动面板**：卡头会出现一枚「项目」，点开它从左边滑出；
- * 浮动面板里点「关闭」收起。宽屏上它一直是左边那条 208px 的栏。两种形态是同一份 DOM，靠容器查询换
- * 位置。
+ * 会话列表顶部的项目选择菜单。项目行仍可整组勾选当前结果。
  *
  * @module dsh-session-manager/client/operations/manage/SessionTree
  */
@@ -15,7 +7,7 @@
 import * as React from 'react'
 
 import { Hint } from '../../shared/ui/Hint.tsx'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconChevronDownOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { Translate } from '../../shared/i18n/locales.ts'
 import { GroupCheckbox } from '../../shared/ui/sessionList.tsx'
@@ -50,19 +42,15 @@ export interface SessionTreeProps {
   pickState: (path: string) => SessionTreePickState
   /** 点项目行上的勾选框：整组勾选／取消（页面按"筛出来的那些"执行）。 */
   onToggleGroup: (path: string) => void
-  /** 窄屏浮动面板里的「关闭」。宽屏上这枚按钮不显示。 */
-  onClose: () => void
-  /** 窄屏浮动面板是否展开（宽屏不看这个值）。 */
-  open: boolean
   /** 整库清单还没到：这时画 0 个项目 / 0 条会话是个结论，不是事实。 */
   loading: boolean
 }
 
 /**
- * 项目选择栏。
+ * 项目选择菜单。
  *
  * @param props 选项、当前项目和操作。
- * @returns 一张卡片（宽屏是左栏，窄屏是浮动面板）。
+ * @returns 入口和随入口定位的浮层。
  */
 export function SessionTree({
   t,
@@ -72,29 +60,31 @@ export function SessionTree({
   onPick,
   pickState,
   onToggleGroup,
-  onClose,
-  open,
   loading,
 }: SessionTreeProps): React.ReactElement {
+  const [search, setSearch] = React.useState({ query: '' })
+  const menu = React.useRef<HTMLElement>(null)
+  const query = search.query.trim().toLowerCase()
+  const visible = options.filter(({ path, name }) => name.toLowerCase().includes(query) || path.toLowerCase().includes(query))
+  const choose = (path: string | null): void => {
+    onPick(path)
+    menu.current?.hidePopover()
+  }
   return (
+    <>
+    <Button className="dsm-treeToggle" variant="outline" size="sm" popoverTarget="dsm-tree" aria-controls="dsm-tree" icon={<IconChevronDownOutlineRegular />}>
+      <span className="dsm-projectButtonLabel">{value === null ? t('list.project.all') : options.find((option) => option.path === value)?.name ?? value}</span>
+    </Button>
     <aside
       id="dsm-tree"
-      className={`dsm-card dsm-tree${open ? ' dsm-treeOpen' : ''}`}
+      ref={menu}
+      className="dsm-card dsm-tree"
+      popover="auto"
+      onToggle={(event) => { if (event.newState === 'closed') setSearch({ query: '' }) }}
       aria-label={t('list.tree.label')}
     >
-      <div className="dsm-cardHead dsm-treeHead">
-        <span className="dsm-cardTitle">{t('list.project.label')}</span>
-        {!loading && <span className="dsm-hint">{options.length}</span>}
-        <span className="dsm-spacer" />
-        {/*
-          两枚按钮都只在小屏出现（styles.ts 的容器查询）：宽屏上这一栏一直摆着，不需要开与关。
-        */}
-        <span className="dsm-treeClose">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            {t('close')}
-          </Button>
-        </span>
-      </div>
+      <Input type="search" value={search.query} placeholder={t('list.project.search')} aria-label={t('list.project.search')}
+        onChange={(event) => setSearch({ query: event.target.value })} />
 
       <div className="dsm-treeList">
         {loading ? (
@@ -108,7 +98,7 @@ export function SessionTree({
             type="button"
             className="dsm-treePick"
             aria-current={value === null ? 'true' : undefined}
-            onClick={() => onPick(null)}
+            onClick={() => choose(null)}
           >
                 <span className="dsm-treeIcon" aria-hidden="true" />
                 <span className="dsm-treeName">{t('list.project.all')}</span>
@@ -116,7 +106,7 @@ export function SessionTree({
               </button>
             </div>
 
-            {options.map((option) => {
+            {visible.map((option) => {
               const state = pickState(option.path)
               return (
                 <div
@@ -135,7 +125,7 @@ export function SessionTree({
                     )}
                   </span>
                   <Hint text={option.tip} side="right">
-                    <button type="button" className="dsm-treePick" onClick={() => onPick(option.path)}>
+                    <button type="button" className="dsm-treePick" aria-current={option.path === value ? 'true' : undefined} onClick={() => choose(option.path)}>
                       <WorkspaceIcon />
                       <span className="dsm-treeName">{option.name}</span>
                       <span className="dsm-treeCount">{option.count}</span>
@@ -149,5 +139,6 @@ export function SessionTree({
       </div>
 
     </aside>
+    </>
   )
 }
