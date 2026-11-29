@@ -64,6 +64,8 @@ export const zh = {
   // ---- 传输（导出 / 导入会话包） ----
   'list.clear': '清空',
   'list.selected': '已选 {count}',
+  'page.moreActions': '更多',
+  'list.selection.more': '更多批量操作',
   'list.selection.visible': '当前筛选内 {count} 条',
   'list.selection.retain': '仅保留当前筛选内的选择',
   'list.selectGroup': '整组勾选／取消：{name}',
@@ -808,6 +810,8 @@ export const en: LocaleDictOf<typeof NS> = {
 
   'list.clear': 'Clear',
   'list.selected': '{count} selected',
+  'page.moreActions': 'More',
+  'list.selection.more': 'More bulk actions',
   'list.selection.visible': '{count} in current results',
   'list.selection.retain': 'Keep only selection in current results',
   'list.selectGroup': 'Select or clear this whole group: {name}',

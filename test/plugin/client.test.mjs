@@ -1345,10 +1345,10 @@ test('客户端产物：卡片级的主动作长在卡片底部的动作行里�
   // `dsm-primary`（删除是破坏性动作、靠 spacer 顶到右端）；导入那面一枚「导入」、同步那面一枚「同步」
   // （那张设置表单自己的「保存」只在宿主有设置接入点时才画，归表单那条用例钉）。
   const expected = {
-    manage: [],
-    import: ['dialogFooter'],
+    manage: ['root'],
+    import: ['root', 'dialogFooter'],
     // 同步那一面自己就是弹窗（计划与应用都并进去了），主动作与导入一样在底栏。
-    sync: ['dialogFooter'],
+    sync: ['root', 'dialogFooter'],
   }
   for (const [panel, places] of Object.entries(expected)) {
     const mounted = mount({ state, panel })
@@ -1396,7 +1396,7 @@ test('客户端产物：页面上凡是官方 Button 都带边框，没有裸着
   }
 })
 
-test('客户端产物：页头是一条工具条——标题、页签、页面级动作同排', { skip }, () => {
+test('客户端产物：页头包含同步、导入和页面操作菜单', { skip }, () => {
   // 这一页从侧栏进来，占的是整块主栏，不是设置弹窗里的一格。所以页头不再是「标题一行 + 说明一行」，
   // 而是一条工具条：标题、页内分页、刷新与「插件设置」都排在同一行；库路径与条数挪到底部状态栏。
   // 结构层面的差别得在产物里钉住，不然改样式时很容易又退回两行。
@@ -1428,10 +1428,14 @@ test('客户端产物：页头是一条工具条——标题、页签、页面�
     '页头有「刷新」',
   )
   // 说明从页头那枚「?」进：不再是第五枚页签，但入口与无障碍名字要在。
-  const helpButton = headButtons.find((node) => node.props?.children === '?')
-  assert.ok(helpButton, '页头有说明入口「?」')
-  assert.equal(helpButton.props['aria-label'], 'page.help.open', '「?」的无障碍名字走字典')
+  const helpButton = headButtons.find((node) => node.props?.children === 'page.help.open')
+  assert.ok(helpButton, '页面操作菜单有说明入口')
   assert.equal(helpButton.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
+
+  const more = headButtons.find((node) => node.props?.popoverTarget === 'dsm-page-actions' && !node.props.popoverTargetAction)
+  assert.ok(more, '页头按钮打开页面操作菜单')
+  assert.equal(headButtons.find((node) => node.props?.children === 'import.entry')?.props['data-variant'], 'primary')
+  assert.equal(helpButton.props.popoverTargetAction, 'hide', '打开说明时收起菜单')
 
   // 说明行不在了：库在哪、多少条收进底部状态栏，纵向空间留给列表。
   assert.equal(tree.some((node) => node.props?.className === 'dsm-intro'), false, '旧的说明行不该再出现')
@@ -1652,15 +1656,17 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
 
   // 动作行：归档 / 取消归档 / 重新生成名称 / 迁移 / 导出·导入 ┃ 删除；没有 `dsm-primary`（破坏性的
   // 删除靠 spacer 顶到右端，这一页的主动作是"一批会话做同一件事"，不是某一枚按钮）
-  assert.deepEqual(primaryPlacements(fresh.tree), [], '这一页没有 dsm-primary')
+  assert.deepEqual(primaryPlacements(fresh.tree), ['root'], '导入是页面级主动作')
   assert.deepEqual(
     actionRow(fresh.mounted).map((el) => strings(el)[0]),
     [
+      'list.clear',
       'manage.archive.action',
-      'manage.archive.undo',
-      'manage.retitle.action',
       'migrate.action',
       'export.action',
+      'page.moreActions',
+      'manage.archive.undo',
+      'manage.retitle.action',
       'manage.delete.action',
     ],
     '动作行上六枚，迁移与导出排在破坏性的「删除」之前',
@@ -2003,7 +2009,7 @@ function pickPlacements(node, inside = 'root', out = []) {
   return pickPlacements(node.props?.children, nested, out)
 }
 
-test('客户端产物：列表头上是一对常驻的「全选 / 清空」，判据只看列出来的那些', { skip }, () => {
+test('客户端产物：列表顶部全选，底部批量栏清空，判据只看列出来的那些', { skip }, () => {
   // 现象（用户报的）：这一对原来在两个分页各写一遍，且传输页那枚会**变脸**（全勾上了才显示「清空」）。
   // 现在只剩这一张列表，判据见 .agents/notes/implemented/bug-fix/2026-10-08-one-pair-of-pick-tools.md。
   const state = {
@@ -2032,7 +2038,7 @@ test('客户端产物：列表头上是一对常驻的「全选 / 清空」，�
     pickPlacements(render().tree),
     [
       { text: 'list.selectAll', where: 'cardHead', disabled: false },
-      { text: 'list.clear', where: 'cardHead', disabled: true },
+      { text: 'list.clear', where: 'controls', disabled: true },
     ],
     '一对常驻的「全选 / 清空」，只有「清空」在没勾东西时禁用',
   )
@@ -2050,7 +2056,7 @@ test('客户端产物：列表头上是一对常驻的「全选 / 清空」，�
     pickPlacements(render({ arrays: [['s-alpha'], ['blank']] }).tree),
     [
       { text: 'list.selectAll', where: 'cardHead', disabled: true },
-      { text: 'list.clear', where: 'cardHead', disabled: false },
+      { text: 'list.clear', where: 'controls', disabled: false },
     ],
     '筛空之后「全选」禁用（作用面是列出来的那些），工具不消失',
   )

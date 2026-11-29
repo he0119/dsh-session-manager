@@ -113,6 +113,9 @@ export const CSS = `
  */
 .dsm-headChip { flex: none; white-space: nowrap; }
 .dsm-headAction { flex: none; }
+.dsm-pageActions { position-area: block-end span-inline-start; }
+.dsm-bulkMenu { position-area: block-start span-inline-start; }
+.dsm-actionMenuItems { display: grid; gap: 6px; padding: 8px; }
 .dsm-spacer { flex: 1 1 auto; }
 /* 底部状态栏：库在哪、多少条、备份与回滚在哪儿、哪个构建。整页只此一行，不随弹窗开关。 */
 .dsm-statusBar {
@@ -767,6 +770,11 @@ export const CSS = `
   box-shadow: inset 2px 0 0 0 var(--dsw-alias-brand-primary, #3370ff);
 }
 .dsm-bulkActions[hidden] { display: none; }
+.dsm-bulkActions {
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
+  border-radius: 8px;
+}
 .dsm-bulkNote { flex-basis: 100%; }
 .dsm-rowManage[data-picked='true'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 8%, transparent); }
 .dsm-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1095,19 +1103,20 @@ export const CSS = `
 /* 一枚勾选 + 它自己那句说明：块内 6px（说明属于这枚勾），块与块之间照旧由对话框正文那 20px 管。 */
 .dsm-fieldGroup { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* 宿主 MenuSurface 提供底色，覆盖浏览器给原生 popover 添加的实线边框和背景。 */
-.dsm-filterMenu {
+.dsm-filterMenu, .dsm-actionMenu {
   inset: auto;
   margin: 6px;
   padding: 0;
   border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.18));
   background: transparent;
-  position-area: block-end span-inline-end;
   position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
   width: min(244px, calc(100vw - 24px));
   max-height: min(360px, calc(100dvh - 24px));
   overflow: auto;
   box-sizing: border-box;
 }
+.dsm-filterMenu { position-area: block-end span-inline-end; }
+.dsm-actionMenu { width: min(190px, calc(100vw - 24px)); }
 .dsm-filterMenuBody { display: grid; gap: 6px; padding: 10px; }
 .dsm-filterOptions { display: grid; gap: 4px; }
 .dsm-filterOption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 30px; }

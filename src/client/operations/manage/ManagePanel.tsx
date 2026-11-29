@@ -37,7 +37,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, IconEllipsisOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import {
   archiveSessions,
@@ -84,7 +84,6 @@ import { dismissRun, startRun } from './runJob.ts'
 import {
   SessionListBox,
   SessionListEmpty,
-  SessionPickTools,
   SessionRow,
   SessionFilterMenu,
   SessionFilterSummary,
@@ -991,13 +990,9 @@ export function ManagePanel({
                 筛过之后「全选」要的是"这几类都选上"，不是"把看不见的也选上"；不能单独勾的那些也不进来：
                 子智能体跟着父会话走，勾父会话就等于勾了它。这一对与「传输」「迁移」两页是同一个组件。
               */}
-              <SessionPickTools
-                selectableCount={pickable.length}
-                pickedCount={picked.length}
-                onSelectAll={() => picking.selectAll(listed)}
-                onClear={picking.clear}
-                t={t}
-              />
+              <Button variant="outline" size="sm" disabled={pickable.length === 0} onClick={() => picking.selectAll(listed)}>
+                {t('list.selectAll')}
+              </Button>
             </div>
             <SessionFilterSummary filter={filter} t={t} />
             <p className="dsm-hint">{t('manage.hint')}</p>
@@ -1052,6 +1047,9 @@ export function ManagePanel({
 
             <div className="dsm-controls dsm-bulkActions" hidden={picked.length === 0}>
               <strong>{t('list.selected', { count: picked.length })}</strong>
+              <Button variant="outline" size="sm" disabled={picked.length === 0 || busy !== null} onClick={picking.clear}>
+                {t('list.clear')}
+              </Button>
               {pickedListed < picked.length && (
                 <>
                   <span className="dsm-hint">{t('list.selection.visible', { count: pickedListed })}</span>
@@ -1060,17 +1058,7 @@ export function ManagePanel({
                   </Button>
                 </>
               )}
-              {/*
-                归档 / 取消归档 / 重新生成名称 / 迁移：都是"对勾选的这些做一件事"，走官方 `outline`。
-                最后那枚「删除」是破坏性动作，靠 spacer 顶到同一行右端（判据见
-                .agents/notes/implemented/architecture/2026-10-07-card-actions-live-in-a-footer-row.md）。
-
-                这一页**不用官方缺省的 `ghost`**：它是"无边框无底色"，一行动作并排时整行看起来就是一段
-                灰字（真实 dev GUI 里量到 `border-width: 0px`，鼠标放上去才认得出来是按钮），旁边内建的
-                「打开配置文件」反倒是带边的 `outline`（量到 `border: rgba(0, 0, 0, 0.12) 1px`）。所以凡是
-                用官方 `Button` 的地方都给轮廓：主动作 `primary`、其余 `outline`。判据与取舍见
-                .agents/notes/implemented/bug-fix/2026-10-16-actions-carry-their-frame.md。
-              */}
+              <span className="dsm-spacer" />
               <Button
                 variant="outline"
                 size="sm"
@@ -1078,26 +1066,6 @@ export function ManagePanel({
                 disabled={busy !== null || picked.length === 0 || !archiveAvailable}
               >
                 {busy === 'archive' ? t('manage.archive.running') : t('manage.archive.action')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void doArchive(false)}
-                disabled={busy !== null || picked.length === 0 || !archiveAvailable}
-              >
-                {busy === 'unarchive' ? t('manage.archive.running') : t('manage.archive.undo')}
-              </Button>
-              {/*
-                重新生成名称与归档同属"对勾选的这些做一件事"，所以放在同一条动作行上（见 styles.ts 的
-                `.dsm-controls`）；破坏性的「删除」仍在 spacer 之后那一头。
-              */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void doRetitle()}
-                disabled={busy !== null || picked.length === 0 || !retitleAvailable}
-              >
-                {t('manage.retitle.action')}
               </Button>
               {/*
                 「迁移」也在这条动作行上：它与归档 / 改名 / 删除是同一句话——"对勾中的这些做一件事"。
@@ -1115,7 +1083,7 @@ export function ManagePanel({
                 导出**不问**：它只把已有字节打成包给浏览器下载，不改本机任何东西。所以这一枚按下去就做，
                 完成之后那一条提示报出包里有几条、多少字节、带走了几个附件对象。包里带什么就是列表里
                 勾的那几个（父子会话跟着走的那几条也在），列表上「已选 N」与之一致。
-                导入不在这条行上：它跟勾选无关，在底部状态栏（见 ManagerPanel）。
+                导入属于会话库，入口在页头。
               */}
               <Button
                 variant="outline"
@@ -1125,7 +1093,34 @@ export function ManagePanel({
               >
                 {busy === 'export' ? t('export.running') : t('export.action')}
               </Button>
-              <span className="dsm-spacer" />
+              <Button variant="outline" size="sm" icon={<IconEllipsisOutlineRegular />} popoverTarget="dsm-bulk-menu"
+                disabled={picked.length === 0 || busy !== null} aria-label={t('list.selection.more')}>
+                {t('page.moreActions')}
+              </Button>
+              <MenuSurface id="dsm-bulk-menu" className="dsm-actionMenu dsm-bulkMenu" popover="auto" compact>
+                <div className="dsm-actionMenuItems">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    popoverTarget="dsm-bulk-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => void doArchive(false)}
+                    disabled={busy !== null || picked.length === 0 || !archiveAvailable}
+                  >
+                    {busy === 'unarchive' ? t('manage.archive.running') : t('manage.archive.undo')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    popoverTarget="dsm-bulk-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => void doRetitle()}
+                    disabled={busy !== null || picked.length === 0 || !retitleAvailable}
+                  >
+                    {t('manage.retitle.action')}
+                  </Button>
+                </div>
+              </MenuSurface>
               <Button
                 variant="outline"
                 size="sm"
