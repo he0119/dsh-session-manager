@@ -169,6 +169,8 @@ interface SyncTestOptions {
   onProgress?: (event: SyncProgress) => void
   /** 读宿主投影缓存那两件事（空白与最后活动时间）；缺省什么都不知道（与没挂投影缓存的宿主一样）。 */
   sessionMeta?: SyncDeps['sessionMeta']
+  /** 扫本机那一趟读的投影记录；同时给 `sessionMeta` 时以扫描读到的这份为准。 */
+  projection?: SyncDeps['projection']
   /** 宿主内存里活着的会话。 */
   liveSessionIds?: () => ReadonlySet<string>
   /** 宿主那套"改注册表"的动作（见 src/shared/host/take-effect.ts）；缺省 = 这个宿主没有这个能力。 */
@@ -204,6 +206,7 @@ function syncDepsOf(
     ...(options.titles === undefined ? {} : { resolveTitle: ({ id }: { id: string }) => options.titles?.[id] }),
     ...(options.git === undefined ? {} : { git: options.git }),
     ...(options.sessionMeta === undefined ? {} : { sessionMeta: options.sessionMeta }),
+    ...(options.projection === undefined ? {} : { projection: options.projection }),
     ...(options.liveSessionIds === undefined ? {} : { liveSessionIds: options.liveSessionIds }),
     ...(options.hostRegistry === undefined ? {} : { hostRegistry: options.hostRegistry }),
     ...(options.hostCheckpoints === undefined ? {} : { hostCheckpoints: options.hostCheckpoints }),
@@ -986,6 +989,35 @@ test('sync：确认之后照着预览那份数据应用——同一份计划不�
   }
 })
 
+test('sync：扫描读到的投影记录优先于注入的 sessionMeta（同一份文件不读第二遍）', async () => {
+  rmSync(SANDBOX, { recursive: true, force: true })
+  mkdirSync(SANDBOX, { recursive: true })
+  const fixture = await startDavFixture({ root: join(SANDBOX, 'dav') })
+  const dav = createDavClient({ baseUrl: fixture.url })
+  const machine = makeMachine('meta-once')
+  try {
+    writeSession(machine, 's1', 1000, { title: '第一条' })
+    let asked = 0
+    const deps = syncDepsOf(machine, dav, settings(machine), {
+      git: fakeGit({}),
+      // 扫描那一趟读到的记录：不空白、最后提问 2222。
+      projection: () => ({ blank: false, lastPromptAt: 2222, lastMessageAt: 3333 }),
+      // 注入的那一份说"空白"：按老顺序它会让这条会话被当成空白会话、不上传。
+      sessionMeta: () => {
+        asked += 1
+        return { blank: true, lastPromptAt: 1111 }
+      },
+    })
+
+    const prepared = await prepareSync(deps)
+    assert.equal(prepared.meta.get('s1')?.blank, false, '以扫描读到的那份为准')
+    assert.equal(prepared.meta.get('s1')?.lastPromptAt, 2222)
+    assert.equal(asked, 0, '扫描已经读过记录，就不该再问注入的读取器')
+  } finally {
+    await fixture.close()
+    rmSync(SANDBOX, { recursive: true, force: true })
+  }
+})
 test('sync：预览之后本机多了一代，应用退回从零重算（旧的计划漏掉了它）', async () => {
   rmSync(SANDBOX, { recursive: true, force: true })
   mkdirSync(SANDBOX, { recursive: true })
