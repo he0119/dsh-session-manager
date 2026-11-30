@@ -1,23 +1,8 @@
 # 本仓库只有一个包，所以这里没有 `packages:` —— 这个文件只承载 pnpm 的设置。
-#
-# pnpm 10+ 起，pnpm 自己的设置以 pnpm-workspace.yaml 为准（官方推荐位置）。
-#
-# nodeLinker: hoisted
-#   pnpm 默认的 isolated 布局靠 junction/symlink 组织依赖树。在 Windows 沙箱下实测这种布局会让
-#   `@deepseek-ai/cordis` 的运行时依赖解析失败（Cannot find package '@deepseek-ai/cosmokit'，
-#   尽管 .pnpm/…/node_modules 下确实链接了它 —— 生成的 junction 目标畸形，realpath 也解析不出来）。
-#   hoisted 生成扁平的真实目录，不依赖任何链接，并让依赖树与 npm 一致、更便于排查。
-#
-#   ⚠️ 本机实测：pnpm 会忽略这个设置（`pnpm config get node-linker` 返回 undefined，即使在一个
-#   只放 `.npmrc` 的干净临时目录里也一样），布局仍是 isolated。因此**在这台机器上安装依赖请用
-#   npm**，见 docs/development.md「本机安装」。这条设置保留给能正常识别它的 pnpm（CI 即如此）。
+# 两项设置的来由见 docs/development.md 的「依赖、构建、测试」与「本机安装」。
 nodeLinker: hoisted
 
-# 供应链策略的放行名单。
-#
-# pnpm 11 默认执行一条策略：发布不满 minimumReleaseAge（24 小时）的版本不许进安装结果，连
-# `--frozen-lockfile` 也会在装之前把锁文件里的条目逐条验一遍，命中就
-# `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`。下面只放行这次依赖升级用到的版本。满 24 小时后可删除。
+# 从 pnpm 11 起 minimumReleaseAge 默认 24 小时；放行的是这次依赖升级用到的那一代，满 24 小时可删。
 minimumReleaseAgeExclude:
   - '@deepseek-ai/cordis@4.2.0-alpha.2'
   - '@deepseek-ai/cosmokit@1.10.0-alpha.2'
