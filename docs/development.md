@@ -18,7 +18,7 @@
 ```sh
 pnpm install          # 或 npm install（本机请用 npm，见「本机安装」）
 pnpm run build        # tsdown：三份配置 -> lib/index.js + lib/types/*.d.ts + lib/client.js
-pnpm test             # = node test/run-all.mjs
+pnpm test             # = node --test --test-isolation=none（一个进程里跑全部用例）
 pnpm run typecheck    # Host 与 Web Client 两个工程：tsconfig.test.json + tsconfig.client.json
 pnpm run check        # typecheck + test
 pnpm run check:package # 打包内容自检（要先 build，见 docs/releasing.md）
@@ -97,14 +97,16 @@ Log files were not written due to an error writing to the directory: C:\Users\�
 把缓存重定向进工作区即可（`.npm-cache/` 已在 `.gitignore` 里）。
 Linux/CI 上 symlink 正常，用 `pnpm install` 走 `pnpm-lock.yaml` 即可。
 
-### 为什么测试不用 `node --test`
+### 测试为什么带 `--test-isolation=none`
 
-`node --test` 会为**每个测试文件** spawn 一个子进程（piped stdio）。在 DSH 的 Windows 沙箱下，
-子进程无法通过命名管道捕获输出，于是必然 `spawn EPERM`——**与测试内容无关**。
+`node --test` 默认给**每个测试文件**起一个子进程（piped stdio）。在 DSH 的 Windows 沙箱下，子进程没法
+通过命名管道交出输出，于是必然 `spawn EPERM`——**与测试内容无关**。
 
-`test/run-all.mjs` 递归扫 `test/` 下的子目录（测试与 `src/` 对齐，按操作分文件夹），在同一进程内依次
-`import` 各测试文件：`node:test` 在直接运行该模块时同样会注册并执行用例，只是不再经过子进程隔离。
-代价是某个文件抛错会影响同进程的其它文件，因此 runner 对每个文件单独 try/catch 汇总。
+`--test-isolation=none` 让全部文件在同一个进程里依次跑：用例照旧由 `node:test` 注册与执行，只是不经过
+子进程。代价是某个文件在模块顶层抛错会影响同进程的其它文件，所以模块顶层只放「读文件、拼假对象」这类
+不会失败的活。
+
+**不要**去掉这个旗标：不带它时 `node --test` 会回到按文件开子进程的老路，在本机直接 EPERM。
 
 写入磁盘的测试一律用 `test/fixtures/sandbox.ts` 的 `sandboxDir(名字)` 拿目录（`test/.sandbox/<名字>`，
 `.gitignore` 里挡的就是这一个根）：别在自己目录下另起 `.sandbox`，否则几十个目录各留一份，谁也看不出
@@ -156,7 +158,7 @@ src/client/                浏览器半侧 → lib/client.js
 lib/                       构建产物（tsdown 输出，已 gitignore）
 locale/                    插件展示元信息：meta.title / meta.description，en.json 是宿主的发现入口
 bench/                     性能基准（run.mjs 是入口，标准见 bench/README.md）
-test/                      测试（run-all.mjs 是进程内 runner）
+test/                      测试（`pnpm test` 带 --test-isolation=none，在一个进程里跑）
 ├─ plugin/                 入口级与门禁：端点、工具、配置、产物、文档检查
 ├─ shared/                 与 src/shared 对应（含 log/ library/ host/）
 ├─ operations/             与 src/operations 对应，一个操作一个目录
