@@ -111,6 +111,26 @@ test('scanAllAsync：分目录让出不换内容（两次结果一致）', async
   assert.deepEqual(second, first)
 })
 
+test('scanAllAsync：文件没动时紧接着再扫不再解一次 header（信的是文件的时间戳，不是记录的年龄）', async () => {
+  const root = resetSandbox()
+  writeLog(join(root, '--proj-a--', 'session-a'), headerOf('session-a'))
+  writeLog(join(root, '--proj-b--', 'session-b'), headerOf('session-b'))
+  // 等一秒：让文件的 mtime 落到上一格。真实库里文件早就安静了，这一秒只是在测试里补出来。
+  await new Promise((resolve) => setTimeout(resolve, 1100))
+
+  let decodes = 0
+  const counting: DecodeAll = (buf) => {
+    decodes += 1
+    return decodeAll(buf)
+  }
+  await scanAllAsync(root, counting)
+  const firstPass = decodes
+  assert.ok(firstPass > 0, '第一遍总得读一次')
+
+  await scanAllAsync(root, counting)
+  assert.equal(decodes, firstPass, '第二遍紧接着扫，文件没动就不该再解 header')
+})
+
 test('scanAllAsync：一个项目目录里也按会话让出，不是整目录读完才让', async () => {
   const root = resetSandbox()
   for (let index = 0; index < 20; index += 1) {

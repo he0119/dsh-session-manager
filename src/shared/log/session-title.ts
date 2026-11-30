@@ -19,8 +19,9 @@
 // 只认字段**形状**、不认版本号。宿主要哪天换了格式，这里自然读不到而回落到日志，页面不受影响。
 //
 // @module dsh-session-manager/shared/log/session-title
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync, statSync, type Stats } from 'node:fs'
 
+import { trustable } from '../library/freshness.ts'
 import { readProjectionCache, type ProjectionCacheRecord } from '../library/projection-cache.ts'
 import type { DecodeAll } from '../types.ts'
 import { ZSTD_MAGIC } from './zstd-frame.ts'
@@ -32,6 +33,12 @@ import { ZSTD_MAGIC } from './zstd-frame.ts'
  * 实测 ≈70ms）。256KB 相对实测的 ~26KB 有十倍余量，而最坏情况仍然只是一次列表请求里的几十毫秒。
  */
 export const DEFAULT_TITLE_BUDGET_BYTES = 256 * 1024
+
+/**
+ * 日志那条路最多记住多少条"查过了"的结论：一条会话一条，本机 1652 条。给到 4096 是"一两千条的库全
+ * 装得下、再大的库也不会无限长"的折中，淘汰照 Map 的插入顺序（最旧的先走）。
+ */
+const TITLE_MEMO_MAX = 4096
 
 /** 定位一条会话需要的最小信息（日志文件按代次升序）。 */
 export interface TitleQuery {
@@ -196,11 +203,19 @@ export interface TitleResolverOptions {
 
 /**
  * 造一个"给我一条会话，我给你标题"的读取器：先缓存、后日志（见模块头）。
+ *
+ * 日志那条路按文件记住上次的结论——**包括"这份日志开头确实没有标题"**。为什么：宿主还没给一条会话
+ * 写投影记录时（老会话、刚导入的会话），每次扫库都会为它解一遍日志开头的 256 KB；本机 1652 条里有 42
+ * 条是这种，一趟扫库为此多花 1.0 秒，而它们的内容一秒都没变。结论只在文件没被改写时复用，判据见
+ * `freshness.ts`（同一秒里动过的文件不信，那时重读一次的代价只落在刚写过的那几条上）。
+ *
  * @param options 缓存目录与解码器。
  * @returns 读取器；读不到时返回 undefined。
  */
 export function createTitleResolver(options: TitleResolverOptions): (query: TitleQuery) => string | undefined {
   const { cacheDir, decodeAll, budgetBytes } = options
+  /** 每条日志查过一次的结论：`stamp` 是读它时的 `size:mtimeMs`，`at` 是记下它的时刻。 */
+  const lookedAt = new Map<string, { readonly stamp: string; readonly at: number; readonly title: string | undefined }>()
   return (query) => {
     // 扫描已经把记录读出来了（`query.meta`）：直接用，不读第二遍。
     const cached = query.meta !== undefined ? query.meta.title : cacheDir === undefined ? undefined : readCachedTitle(cacheDir, query)
@@ -210,6 +225,26 @@ export function createTitleResolver(options: TitleResolverOptions): (query: Titl
       if (newest === undefined || file.version > newest.version) newest = file
     }
     if (newest === undefined) return undefined
-    return readLogTitle(newest.path, decodeAll, budgetBytes === undefined ? {} : { budgetBytes })
+    let info: Stats
+    try {
+      info = statSync(newest.path)
+    } catch {
+      // 文件读不到（被删了、权限不对）：与 `readLogTitle()` 同一个标准，当它没有标题。
+      return undefined
+    }
+    const stamp = `${info.size}:${info.mtimeMs}`
+    const previous = lookedAt.get(newest.path)
+    if (previous !== undefined && previous.stamp === stamp && trustable(info.mtimeMs, previous.at)) {
+      return previous.title
+    }
+    const title = readLogTitle(newest.path, decodeAll, budgetBytes === undefined ? {} : { budgetBytes })
+    // 挪到队尾（Map 的插入顺序就是淘汰顺序），再把最新的结论记进去。
+    lookedAt.delete(newest.path)
+    lookedAt.set(newest.path, { stamp, at: Date.now(), title })
+    if (lookedAt.size > TITLE_MEMO_MAX) {
+      const oldest = lookedAt.keys().next().value
+      if (oldest !== undefined) lookedAt.delete(oldest)
+    }
+    return title
   }
 }
