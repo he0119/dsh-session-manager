@@ -7,7 +7,7 @@
 //      标题是装饰，不该让"列出会话"这件事失败；
 //   3. 有界：日志再大也只解开头那一段，且截断处不会把整个读取弄崩。
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 
@@ -205,6 +205,40 @@ test('createTitleResolver：缓存优先，缺席时回落到最新一代日志'
   assert.equal(resolver({ id: 'session-empty', createdAt: 1, files: [] }), undefined)
 })
 
+test('createTitleResolver：日志没变时不再解第二遍——"没有标题"这个结论也记住', async () => {
+  const dir = resetSandbox()
+  // 一条没有标题事件的日志（宿主还没给它写过投影记录的会话就是这样）
+  const path = writeLog('no-title.zstd', logText([]))
+  // 等一秒：让文件的 mtime 落到上一格，否则按 racy 规则它本来就不可信。
+  await new Promise((resolve) => setTimeout(resolve, 1100))
+  let decodes = 0
+  const counting: DecodeAll = (buf) => {
+    decodes += 1
+    return decodeAll(buf)
+  }
+  const resolver = createTitleResolver({ decodeAll: counting })
+  const query = { id: 'session-no-title', createdAt: 1, files: [{ path, version: 4 }] }
+
+  assert.equal(resolver(query), undefined)
+  const afterFirst = decodes
+  assert.ok(afterFirst > 0, '第一遍总得解一次')
+  assert.equal(resolver(query), undefined)
+  assert.equal(decodes, afterFirst, '文件没动，第二遍不该再解')
+})
+
+test('createTitleResolver：日志被追加之后结论跟着变（只认没改过的文件）', () => {
+  const dir = resetSandbox()
+  const path = join(dir, 'grow.zstd')
+  const head = logText([])
+  writeFileSync(path, Buffer.concat(head.split('\n').slice(0, -1).map((l) => encodeRawFrame(`${l}\n`))))
+  const resolver = createTitleResolver({ decodeAll })
+  const query = { id: 'session-grow', createdAt: 1, files: [{ path, version: 4 }] }
+  assert.equal(resolver(query), undefined)
+
+  // 宿主后来把标题写进了这份日志：大小变了，记忆必须作废
+  appendFileSync(path, encodeRawFrame(line({ type: 'session/title', seq: 9, data: { title: '后来落下的标题' } })))
+  assert.equal(resolver(query), '后来落下的标题')
+})
 test('默认预算是个常量，别在别处再写一个数', () => {
   assert.equal(DEFAULT_TITLE_BUDGET_BYTES, 256 * 1024)
 })

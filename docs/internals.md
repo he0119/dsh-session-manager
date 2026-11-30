@@ -136,7 +136,8 @@
 - [迁移、差异与导出不再整份解压 / 压缩日志](../.agents/notes/implemented/bug-fix/2026-11-14-long-ops-stop-blocking-the-host.md)：
   迁移改写与复核原来为一个 header 付四次整份解码（单条 16.8 MB 的日志 9.9 秒），差异页两边各整份解一次
   （3.1 秒），导出在主线程序列 gzip（52 MB 1.1 秒）。现在改写只解首帧、复核只读 header、差异走分块解压、
-  导出把读与压缩放进线程池；扫库按 size+mtime 记住首帧（不足 1 秒的条目不信任）。
+  导出把读与压缩放进线程池；扫库按 size+mtime 记住首帧，文件在记录那一秒之前就安静下来才复用（见
+  [判据](../.agents/notes/implemented/bug-fix/2026-11-30-scan-caches-judge-freshness-by-file-time.md)）。
 - [异步化的边界是阻塞预算](../.agents/notes/implemented/architecture/2026-11-17-blocking-budget.md)：
   不追求“所有 I/O 都异步”：10 毫秒内的小 JSON / 单次 stat / 短小的原子写继续同步；超过 50 毫秒
   的整份读写、解压、扫库要异步或分块让出，超过 200 毫秒必须处理。worker 只用于“纯 CPU、超过

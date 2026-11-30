@@ -10,11 +10,12 @@
 //
 // 标题（`title`）不在这里读：它不在 header 里，而在日志事件里，读法自成一层（session-title.ts），
 // 由调用方通过 `resolveTitle` 注入——发现阶段该多便宜就多便宜，要不要标题由调用方决定。
-import { closeSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, readdirSync, statSync, type Stats } from 'node:fs'
 import { join } from 'node:path'
 
 import { encodeSegment, parseSessionLogName } from '../paths.ts'
 import { projectKey } from '../project-key.ts'
+import { trustable } from './freshness.ts'
 import type { ProjectionCacheReader, ProjectionCacheRecord } from './projection-cache.ts'
 import type { TitleQuery } from '../log/session-title.ts'
 import type { DecodeAll, SessionHeader, SessionLogFile } from '../types.ts'
@@ -142,10 +143,12 @@ export function readLogHeader(path: string, decodeAll: DecodeAll): { header: Ses
 /**
  * 扫库时记住每个日志首帧解出来的 header。
  *
- * 扫一遍整库要为 1475 个文件各开一次、读 64 KB、解首帧（实测 0.33～0.58 秒），而其中绝大多数文件
- * 上次扫的时候就长这样：整库只在用户真正发消息时才追加一条日志，其余时间一动不动。缓存按
- * `size:mtimeMs` 认文件，另加一条 git 式的 racy 规则：**记录不到 1 秒的条目不信任**——同一秒里
- * 又被改写、大小还一样时时间戳分不出来（那时重读一次，成本只落在刚动过的那些文件上）。
+ * 扫一遍整库要为每份日志各开一次、读 64 KB、解首帧（本机 1668 份日志实测 0.58～0.90 秒），而其中绝
+ * 大多数文件上次扫的时候就长这样：整库只在用户真正发消息时才追加一条日志，其余时间一动不动。缓存按
+ * `size:mtimeMs` 认文件，信任判据见 `freshness.ts`：文件在记录那一刻之前就没再动过才信。
+ *
+ * 那条判据原来写的是"记录不到 1 秒的条目不信任"，它把"刚被写过"与"文件早就不动了"当成一回事：
+ * 整库连着扫两遍（页面连刷新两次、几个入口先后各扫一次）时第二遍几乎全不命中，两遍都重读全部 header。
  *
  * 只给扫描用（`readSessionDir()`）；要写入磁盘的路径（迁移写入磁盘复验、复核）一律走 `readLogHeader()`
  * 现读，不经过这里。
@@ -154,16 +157,16 @@ const scanHeaderCache = new Map<string, { stamp: string; at: number; header: Ses
 const SCAN_HEADER_CACHE_MAX = 8192
 
 function readLogHeaderForScan(path: string, decodeAll: DecodeAll): { header: SessionHeader; bytes: number } {
-  let stamp: string
+  let info: Stats
   try {
-    const info = statSync(path)
-    stamp = `${info.size}:${info.mtimeMs}`
+    info = statSync(path)
   } catch {
     // 文件在扫描途中被删了：把错原样交给 readLogHeader 抛，调用方照旧跳过这个目录。
     return readLogHeader(path, decodeAll)
   }
+  const stamp = `${info.size}:${info.mtimeMs}`
   const hit = scanHeaderCache.get(path)
-  if (hit !== undefined && hit.stamp === stamp && Date.now() - hit.at > 1000) {
+  if (hit !== undefined && hit.stamp === stamp && trustable(info.mtimeMs, hit.at)) {
     // 挪到队尾：Map 的插入顺序就是淘汰顺序。
     scanHeaderCache.delete(path)
     scanHeaderCache.set(path, hit)
