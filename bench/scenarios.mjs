@@ -2,6 +2,7 @@
 //
 // 判据（每条都要说清测的是哪一下）：
 //   - `scan.cold`：冷启动后第一次扫完整库（打开设置页/面板的第一件事）
+//   - `scan.warm`：同一进程里紧接着再扫一遍（两份缓存都热，本该只剩 stat）
 //   - `state.cold` / `state.warm`：`GET /state` 第一次与第二次（后者走扫库缓存）
 //   - `transcript.large` / `transcript.page`：内容视图第一页与翻到深处（后者走日志缓存）
 //   - `export.20`：导出 20 条会话（打包是纯 CPU + 逐条读日志）
@@ -37,12 +38,12 @@ import { createContext } from './context.mjs'
 async function setup(manifest, options) {
   const ctx = await createContext(manifest, options)
   const projectionDir = projectionCacheDir(manifest.registryPath)
+  // 读取器与插件里同形：一个服务实例造一次、之后一直用下去。现造现用等于把两份缓存都关掉，
+  // 量出来的就不是"再扫一遍"而是"第一次扫"（`scan.warm` 靠这一点才有意义）。
+  const projection = createProjectionReader(projectionDir)
+  const resolveTitle = createTitleResolver({ cacheDir: projectionDir, decodeAll })
   const scanForAction = () =>
-    scanAllAsync(manifest.sessionsRoot, decodeAll, {
-      projection: createProjectionReader(projectionDir),
-      resolveTitle: createTitleResolver({ cacheDir: projectionDir, decodeAll }),
-      projectionDir,
-    })
+    scanAllAsync(manifest.sessionsRoot, decodeAll, { projection, resolveTitle, projectionDir })
   // 删除/迁移的候选要"真的能动"的那些：空白会话不进计划（界面也不让勾），已归档的同样被跳过。
   const movable = manifest.sessions.filter((session) => !session.blank && !session.archived)
   const ids = (count) => movable.slice(0, count).map((session) => session.id)
@@ -143,6 +144,21 @@ export const SCENARIOS = [
     iterations: 1,
     async prepare(context) {
       context.scan = await setup(context.manifest)
+    },
+    async run(context) {
+      const sessions = await context.scan.scanForAction()
+      assert.equal(sessions.length, context.manifest.sessions.length)
+    },
+  },
+  {
+    id: 'scan.warm',
+    title: '同一进程里紧接着再扫一遍（两份缓存都热）',
+    budgetMs: 50,
+    // 第二遍本该只剩 stat：header 缓存与标题记忆都按文件时间戳复用，这一条钉住那条路真的省下了读与解码。
+    iterations: 3,
+    async prepare(context) {
+      context.scan = await setup(context.manifest)
+      await context.scan.scanForAction()
     },
     async run(context) {
       const sessions = await context.scan.scanForAction()

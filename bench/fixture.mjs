@@ -28,7 +28,18 @@ import { PROFILES } from './profiles.mjs'
 import { between, rng } from './rng.mjs'
 
 /** 样例库生成器的版本：改了生成方式就 +1，旧目录作废。 */
-const FIXTURE_VERSION = 8
+const FIXTURE_VERSION = 9
+
+/**
+ * 投影缓存里"每个事件一条 token 计账"那一行最多写多少条。
+ *
+ * 照着宿主那份记录的上限取：本机 1715 个文件里最大的一个 1 MB，约合一万五千条；再长的会话也不会更大。
+ * 不封顶的话，样例库里最大的那条（解压后十几 MB）会写出比真实库还大的记录，量出来的停顿不具代表性。
+ */
+const SURFACE_LIMIT = 15_000
+
+/** 每轮摘要（`turnOutline`）最多写多少轮：同一个上限的另一半，理由同上。 */
+const TURN_LIMIT = 1_500
 
 const WORDS = [
   '这个', '文件', '先', '看', '一下', '同步', '的', '边界', '条件', '然后', '再', '改', '注册表',
@@ -156,15 +167,29 @@ async function generate(profileName) {
         delegationDepth: 0,
       }),
     )
+    const turns = []
+    const surface = []
+    let currentTurn
+    let toolCalls = 0
     for (let e = 0; e < count; e++) {
       const time = createdAt + e * 1500
       const seq = e
       const kind = e % 12
+      const cat = kind === 0 || kind === 6 ? 'user' : kind === 2 || kind === 3 ? 'tool' : 'assistant'
+      if (surface.length < SURFACE_LIMIT) surface.push({ seq, cat, tokens: 40 + ((e * 37) % 900) })
       if (kind === 0 || kind === 6) {
-        lines.push(JSON.stringify({ type: 'user/message', seq, time, data: { content: [{ type: 'text', text: LOREM(random, between(random, 5, 40)) }], source: { kind: 'user' }, role: 'user' } }))
+        const text = LOREM(random, between(random, 5, 40))
+        lines.push(JSON.stringify({ type: 'user/message', seq, time, data: { content: [{ type: 'text', text }], source: { kind: 'user' }, role: 'user' } }))
+        if (turns.length < TURN_LIMIT) {
+          currentTurn = { turn: turns.length + 1, seq, prompt: text.slice(0, 60), response: '' }
+          turns.push(currentTurn)
+        }
       } else if (kind === 1 || kind === 7) {
-        lines.push(JSON.stringify({ type: 'assistant/message', seq, time, data: { content: [{ type: 'text', text: LOREM(random, between(random, 20, 200)) }], role: 'assistant' } }))
+        const text = LOREM(random, between(random, 20, 200))
+        lines.push(JSON.stringify({ type: 'assistant/message', seq, time, data: { content: [{ type: 'text', text }], role: 'assistant' } }))
+        if (currentTurn !== undefined) currentTurn.response = text.slice(0, 80)
       } else if (kind === 2) {
+        toolCalls += 1
         lines.push(JSON.stringify({ type: 'tool/call', seq, time, data: { callId: `call-${e}`, name: 'read_file', args: { path: join(project.path, 'src/index.ts'), limit: 2000 } } }))
       } else if (kind === 3) {
         // 工具输出偶尔很大（真实库里 100 KB 的也有）：内容视图的截断那条路要真的被走到。
@@ -190,25 +215,42 @@ async function generate(profileName) {
     const bytes = Buffer.concat(frames)
     writeFileSync(join(logDir, 'session.v4.jsonl.zstd'), bytes)
 
-    // 投影缓存：宿主的形状（identity 对得上才认）。
+    // 投影缓存：宿主的形状（identity 对得上才认），规模照真实库。宿主的记录不只一行标题，还有它从日志
+    // 里折出来的那些行（每轮摘要、每个事件的 token 计账、按天的工具统计）：本机 1651 条会话对应 1715 个
+    // 文件、合计 121 MB、中位 49 KB。样例库按同一套来源生成，记录大小因此跟着会话长度走。
+    //
+    // 每 41 条里留一条**没有标题**的行：宿主还没给这条会话落过标题（老会话、刚导入的会话就是这样），
+    // 扫库时标题要去日志开头找、找不到也要付那 256 KB 的解码。本机 1651 条里有 42 条这种（2.5%）。
+    // 步长取 41 是为了与项目目录数（24 / 40）互质：这些会话摊在不同项目里，不会全挤进同一个让出窗口。
+    const hasTitle = i % 41 !== 13
     const lastPromptAt = blank ? undefined : createdAt + count * 1500
-    writeFileSync(
-      join(projectionDir, `${encodeSegment(id)}.json`),
-      JSON.stringify({
-        version: 7,
-        record: {
-          identity: { formatVersion: 4, createdAt, cwd: project.path },
-          rows: {
-            title: { ver: 1, seq: 1, val: `会话 ${id} · ${project.title}` },
-            ...(blank
-              ? { sessionListMetadata: { ver: 1, seq: 1, val: { blank: true, lastPromptAt: null } } }
-              : {
-                  sessionListMetadata: { ver: 1, seq: 1, val: { blank: false, lastPromptAt } },
-                  timeContext: { ver: 1, seq: 1, val: { lastMessageTime: lastPromptAt + 500 } },
-                }),
+    const day = new Date(createdAt).toISOString().slice(0, 10)
+    const rows = {
+      turnOutline: { ver: 2, seq: count, val: { turns } },
+      contextTimeline: { ver: 47, seq: count, val: { surface } },
+      contextActivity: {
+        ver: 7,
+        seq: count,
+        val: {
+          days: {
+            [day]: {
+              tokens: surface.reduce((sum, entry) => sum + entry.tokens, 0),
+              requests: Math.ceil(count / 12),
+              turns: turns.length,
+              toolCalls,
+              toolsMs: toolCalls * 40,
+              tools: toolCalls === 0 ? {} : { read_file: { n: toolCalls, last: createdAt + count * 1500 } },
+            },
           },
         },
-      }),
+      },
+      sessionListMetadata: { ver: 1, seq: count, val: { blank, lastPromptAt: blank ? null : lastPromptAt } },
+      ...(hasTitle ? { title: { ver: 1, seq: count, val: `会话 ${id} · ${project.title}` } } : {}),
+      ...(blank ? {} : { timeContext: { ver: 3, seq: count, val: { lastMessageTime: lastPromptAt + 500 } } }),
+    }
+    writeFileSync(
+      join(projectionDir, `${encodeSegment(id)}.json`),
+      JSON.stringify({ version: 7, record: { identity: { formatVersion: 4, createdAt, cwd: project.path }, rows } }),
     )
 
     const archived = i % 20 === 7
