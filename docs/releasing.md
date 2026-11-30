@@ -7,8 +7,8 @@
 发一次版是两步：版本号提交走 PR 合进 main，再给合并后的那个提交打标签、只推标签（见「一次发布」）。
 
 依赖、构建与**发布**都走 pnpm（`packageManager` 钉在 `pnpm@12.23.0`）。发布那两步因此是
-`pnpm view` 查线上版本、`pnpm publish --provenance --access public --no-git-checks` 真发布：pnpm
-自己支持可信发布，OIDC 凭据由它换，公开包的 provenance 在可信发布下也会自动附上。`--no-git-checks`
+`pnpm view` 查线上版本、`pnpm publish --no-git-checks` 真发布：pnpm
+自己支持可信发布，OIDC 凭据由它换，来源证明也由它用这次身份签好，不需要再写 `--provenance`。`--no-git-checks`
 是因为标签构建是 detached HEAD，pnpm 那三条 git 检查在那时没有意义。
 
 ## 包名与 scope
@@ -22,7 +22,7 @@
 
 - `publishConfig.access = "public"`：scoped 包**默认 restricted**，而 restricted 需要付费组织。
   工作流里另外显式写了 `--access public`，两处一致。
-- `repository.url` 必须指向本仓库：`--provenance` 要求包元数据里的仓库与工作流所在的仓库一致，
+- `repository.url` 必须指向本仓库：来源签名要求包元数据里的仓库与工作流所在的仓库一致，
   缺了或写错会在生成证明那一步失败。
 
 ## 首版是一次性例外：必须手动发
@@ -38,7 +38,7 @@ Trusted Publisher。也就是说 `@he0119/dsh-session-manager` 的**第一个版
 # 1) 手动发首版（同时也是 @he0119 scope 的创建动作）
 pnpm login                     # 以 he0119 登录，需要 2FA
 pnpm run build                 # lib/ 不进 git，先出产物
-pnpm publish --access public --no-git-checks
+pnpm publish --no-git-checks
 #    ↑ 本机没有 OIDC，pnpm 不会签 provenance（只有可信发布下才自动签）；
 #      发出去的就是 package.json 里那个版本：先 pnpm version 改号再发，
 #      别用 pnpm publish 顺手发一个 git 里没有的版本
@@ -64,13 +64,13 @@ pnpm publish --access public --no-git-checks
 | Repository | `dsh-session-manager` |
 | Workflow filename | `publish.yml` |
 | Environment | 留空 |
-| Allowed actions | `npm publish`（界面上的名字；实际放行的是 `createPackage`） |
+| Allowed actions | `npm publish`（npm 界面上的动作名；实际放行的是 `createPackage`，与本地用哪个 CLI 无关） |
 
 发新包或换工作流文件名时，要连 Allowed actions 一起核对。名字对不上（大小写、`.yml` 后缀、仓库
 归属）会在 OIDC 换 token 那一步失败；动作没放行则在 PUT 那一步拿到
 `403 ... OIDC permission denied for this action`——它出现在 OIDC 换 token **成功之后**，别当成
-工作流或标签的毛病。`--provenance` 会一并附上构建来源证明，所以发布产物能追溯到具体的 commit
-与工作流。
+工作流或标签的毛病。可信发布会用这次 OIDC 身份为产物签名来源，所以发布产物能追溯到具体的
+commit 与工作流。
 
 ## 一次发布
 
@@ -145,7 +145,7 @@ GitHub 在 Release 页面建标签时，会把它落在**当刻 main 的 HEAD** 
 第三道不过时把标签挪到正确的提交上，或者等下一次发布；第一、二道不过说明标签打错了地方，
 `git push origin :refs/tags/v0.2.0` 删掉重打。
 
-> 标签必须带 `v` 前缀且能解析成 `x.y.z`（可带预发布后缀，如 `v0.2.0-rc.1`），`v1.2` 这种会直接失败。
+> 标签必须带 `v` 前缀且能解析成 `x.y.z`（预发布版本如 `v0.2.0-rc.1` 也不接受），`v1.2` 这种会直接失败。
 > 已在 npm 上的同版本会被识别为「已存在」并安全跳过（发布成功的那一刻 registry 上就能查到，
 > 判断是可靠的）；这一步跳过时，Release 条目仍然会建出来。
 
