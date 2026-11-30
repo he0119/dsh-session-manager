@@ -50,9 +50,9 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           version="${tag#v}"
 
-          # 标签必须能解析成 x.y.z（可带预发布后缀）。package.json 已由发布提交写好版本号，这里只核对、不改写：
+          # 标签必须能解析成 x.y.z（不接受预发布后缀）。package.json 已由发布提交写好版本号，这里只核对、不改写：
           # 对齐会让 workflow 去"修正"一个本该让人看见的不一致，而发布前把差异暴露出来更安全。
-          node -e 'if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(process.argv[1])) { console.error("无效版本号: " + process.argv[1]); process.exit(1) }' "$version"
+          node -e 'if (!/^\d+\.\d+\.\d+$/.test(process.argv[1])) { console.error("无效版本号: " + process.argv[1]); process.exit(1) }' "$version"
 
           file_version="$(node -p 'require("./package.json").version')"
           if [ "$file_version" != "$version" ]; then
@@ -136,15 +136,14 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # --access public 对带 scope 的包是必需的：scoped 包默认 restricted，而 restricted 需要付费组织。
-      # package.json 里的 publishConfig.access 已经声明过一次，这里再显式给一次——发布是唯一不可撤销的动作，
-      # 参数摆在眼前比藏在配置里好。--provenance 附上构建来源证明（要求 package.json 的 repository 指向本仓库；
-      # 可信发布下 pnpm 本来就会附上，这里显式写出来免得哪天默认值变了没人注意）。
+      # access 由 package.json 的 publishConfig 声明为 public，命令里不再重复写 --access public。
+      # 不带 --provenance：可信发布由 pnpm 用这次 OIDC 身份换凭据并签名来源；退回长期 token 发布时
+      # 才需要显式加，并先给 package.json 补上 repository。
       # --no-git-checks：标签构建是 detached HEAD，pnpm 那三条 git 检查（干净、在发布分支、跟远程同步）
       # 在这里没有意义，关掉比让它们靠"CI 里恰好跳过"更明确。
       - name: 发布到 npm
         if: steps.check.outputs.skip != 'true'
-        run: pnpm publish --provenance --access public --no-git-checks
+        run: pnpm publish --no-git-checks
 
       - name: 该版本已存在，跳过发布
         if: steps.check.outputs.skip == 'true'

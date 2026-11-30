@@ -64,8 +64,8 @@ try {
   packed = spawnSync(
     pnpm.command,
     // 跳过生命周期脚本：本包没有 prepack/prepare，但万一将来加了，也不该在自检里顺带跑构建。
-    // 用环境变量而不是命令行开关——开关的名字随 pnpm 大版本变，环境变量不受影响。
-    [...pnpm.args, 'pack', '--dry-run', '--json'],
+    // --ignore-scripts：packageManager 钉在 pnpm 12，这个旗标它认；更早的 pnpm 不认。
+    [...pnpm.args, 'pack', '--dry-run', '--json', '--ignore-scripts'],
     {
       cwd: root,
       encoding: 'utf8',
@@ -77,7 +77,6 @@ try {
         npm_config_store_dir: join(sandbox, 'store'),
         XDG_CACHE_HOME: join(sandbox, 'cache'),
         npm_config_update_notifier: 'false',
-        npm_config_ignore_scripts: 'true',
       },
     },
   )
@@ -181,4 +180,4 @@ assert.equal(
   `cordis.patch.yml 里的 name（${inserted[2]}）与 package.json 的包名（${pkg.name}）不一致`,
 )
 
-console.log(`包内容自检通过：${shipped.size} 个文件，入口自洽，patch name = ${pkg.name}`)
+console.log(`check-package: ok（${shipped.size} 个文件）`)
