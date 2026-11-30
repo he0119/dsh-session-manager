@@ -7,7 +7,7 @@
 发一次版是两步：版本号提交走 PR 合进 main，再给合并后的那个提交打标签、只推标签（见「一次发布」）。
 
 依赖、构建与**发布**都走 pnpm（`packageManager` 钉在 `pnpm@12.23.0`）。发布那两步因此是
-`pnpm view` 查线上版本、`pnpm publish --provenance --access public --no-git-checks` 真发布：pnpm 12
+`pnpm view` 查线上版本、`pnpm publish --provenance --access public --no-git-checks` 真发布：pnpm
 自己支持可信发布，OIDC 凭据由它换，公开包的 provenance 在可信发布下也会自动附上。`--no-git-checks`
 是因为标签构建是 detached HEAD，pnpm 那三条 git 检查在那时没有意义。
 

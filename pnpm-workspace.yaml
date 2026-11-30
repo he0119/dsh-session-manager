@@ -15,7 +15,7 @@ nodeLinker: hoisted
 
 # 供应链策略的放行名单。
 #
-# pnpm 11 默认执行一条策略：发布不满 minimumReleaseAge（24 小时）的版本不许进安装结果，连
+# 从 pnpm 11 起默认执行一条策略：发布不满 minimumReleaseAge（24 小时）的版本不许进安装结果，连
 # `--frozen-lockfile` 也会在装之前把锁文件里的条目逐条验一遍，命中就
 # `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`。下面只放行这次依赖升级用到的版本。满 24 小时后可删除。
 minimumReleaseAgeExclude:
