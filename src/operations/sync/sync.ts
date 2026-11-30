@@ -1550,6 +1550,7 @@ export async function prepareSync(
    * 时以它为准。按 id 记一次：算计划要它、写回索引时还要它、应用前验"有没有变"也要它。
    */
   const metaOfSession = (session: Pick<DiscoveredSession, 'id' | 'createdAt' | 'cwd' | 'meta'>): SessionMeta | undefined => {
+    if (session.meta !== undefined) return sessionMetaOfRecord(session.meta)
     if (deps.sessionMeta === undefined) return sessionMetaOfRecord(session.meta)
     return deps.sessionMeta({
       id: session.id,
