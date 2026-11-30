@@ -9,6 +9,10 @@ on:
   push:
     tags: ['v*']
 
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
