@@ -2,248 +2,263 @@
   "version": 1,
   "profiles": {
     "default": {
-      "node": "v24.21.0",
-      "generatedAt": "2026-11-17T08:02:25.882Z",
-      "calibrationMs": 53.8,
+      "node": "v24.22.3",
+      "generatedAt": "2026-11-30T00:18:07.340Z",
+      "calibrationMs": 54.9,
       "scenarios": {
         "calibration.cpu": {
-          "wallMs": 53.8,
-          "stallMs": 58,
-          "rssMb": 182
-        },
-        "plugin.register": {
-          "wallMs": 1.2,
-          "stallMs": 0,
-          "rssMb": 110
-        },
-        "scan.cold": {
-          "wallMs": 79.4,
-          "stallMs": 4,
-          "rssMb": 116
-        },
-        "state.cold": {
-          "wallMs": 98.3,
-          "stallMs": 19,
-          "rssMb": 129
-        },
-        "state.warm": {
-          "wallMs": 15,
-          "stallMs": 11,
-          "rssMb": 136
-        },
-        "transcript.large": {
-          "wallMs": 256,
-          "stallMs": 21,
-          "rssMb": 188
-        },
-        "transcript.page": {
-          "wallMs": 2.9,
-          "stallMs": 2,
+          "wallMs": 54.9,
+          "stallMs": 52,
           "rssMb": 187
         },
+        "plugin.register": {
+          "wallMs": 1,
+          "stallMs": 0,
+          "rssMb": 117
+        },
+        "scan.cold": {
+          "wallMs": 248.5,
+          "stallMs": 22,
+          "rssMb": 131
+        },
+        "scan.warm": {
+          "wallMs": 12.8,
+          "stallMs": 1,
+          "rssMb": 129
+        },
+        "state.cold": {
+          "wallMs": 279.2,
+          "stallMs": 28,
+          "rssMb": 153
+        },
+        "state.warm": {
+          "wallMs": 16.2,
+          "stallMs": 11,
+          "rssMb": 156
+        },
+        "transcript.large": {
+          "wallMs": 269.6,
+          "stallMs": 22,
+          "rssMb": 192
+        },
+        "transcript.page": {
+          "wallMs": 3.1,
+          "stallMs": 0,
+          "rssMb": 196
+        },
         "export.20": {
-          "wallMs": 121.9,
+          "wallMs": 120.4,
           "stallMs": 18,
-          "rssMb": 154
+          "rssMb": 153
         },
         "import.plan": {
-          "wallMs": 138,
-          "stallMs": 15,
-          "rssMb": 169
+          "wallMs": 142.3,
+          "stallMs": 12,
+          "rssMb": 173
         },
         "migrate.preview": {
-          "wallMs": 53.7,
-          "stallMs": 10,
-          "rssMb": 141
+          "wallMs": 26.7,
+          "stallMs": 26,
+          "rssMb": 133
         },
         "delete.preview": {
-          "wallMs": 51.6,
-          "stallMs": 8,
-          "rssMb": 138
+          "wallMs": 17.7,
+          "stallMs": 21,
+          "rssMb": 133
         },
         "migrate.apply": {
-          "wallMs": 210.9,
-          "stallMs": 12,
-          "rssMb": 138
+          "wallMs": 396,
+          "stallMs": 22,
+          "rssMb": 145
         },
         "delete.apply": {
-          "wallMs": 173,
-          "stallMs": 11,
-          "rssMb": 120
+          "wallMs": 343,
+          "stallMs": 23,
+          "rssMb": 132
         },
         "import.apply": {
-          "wallMs": 477.1,
+          "wallMs": 449.5,
           "stallMs": 15,
-          "rssMb": 174
+          "rssMb": 178
         },
         "sync.preview": {
-          "wallMs": 75,
-          "stallMs": 16,
-          "rssMb": 153
+          "wallMs": 28.4,
+          "stallMs": 26,
+          "rssMb": 166
         }
       }
     },
     "small": {
-      "node": "v24.21.0",
-      "generatedAt": "2026-11-17T08:02:31.234Z",
-      "calibrationMs": 54.7,
+      "node": "v24.22.3",
+      "generatedAt": "2026-11-30T00:17:56.969Z",
+      "calibrationMs": 50.4,
       "scenarios": {
         "calibration.cpu": {
-          "wallMs": 54.7,
-          "stallMs": 58,
-          "rssMb": 181
+          "wallMs": 50.4,
+          "stallMs": 48,
+          "rssMb": 185
         },
         "plugin.register": {
-          "wallMs": 2.1,
+          "wallMs": 1.7,
           "stallMs": 0,
-          "rssMb": 111
+          "rssMb": 115
         },
         "scan.cold": {
-          "wallMs": 23.6,
-          "stallMs": 4,
-          "rssMb": 109
+          "wallMs": 55.8,
+          "stallMs": 10,
+          "rssMb": 122
+        },
+        "scan.warm": {
+          "wallMs": 2.8,
+          "stallMs": 2,
+          "rssMb": 122
         },
         "state.cold": {
-          "wallMs": 30.6,
-          "stallMs": 6,
-          "rssMb": 113
+          "wallMs": 64.1,
+          "stallMs": 14,
+          "rssMb": 124
         },
         "state.warm": {
-          "wallMs": 2.5,
+          "wallMs": 2.9,
           "stallMs": 0,
-          "rssMb": 113
+          "rssMb": 124
         },
         "transcript.large": {
-          "wallMs": 103,
-          "stallMs": 26,
-          "rssMb": 144
+          "wallMs": 97.4,
+          "stallMs": 21,
+          "rssMb": 141
         },
         "transcript.page": {
-          "wallMs": 1.2,
+          "wallMs": 1.6,
           "stallMs": 0,
-          "rssMb": 140
+          "rssMb": 150
         },
         "export.20": {
-          "wallMs": 93.1,
-          "stallMs": 9,
-          "rssMb": 134
+          "wallMs": 81.9,
+          "stallMs": 8,
+          "rssMb": 144
         },
         "import.plan": {
-          "wallMs": 108.8,
+          "wallMs": 108,
           "stallMs": 10,
-          "rssMb": 157
+          "rssMb": 160
         },
         "migrate.preview": {
-          "wallMs": 16.9,
-          "stallMs": 9,
-          "rssMb": 115
+          "wallMs": 5.8,
+          "stallMs": 16,
+          "rssMb": 125
         },
         "delete.preview": {
-          "wallMs": 12.2,
-          "stallMs": 10,
-          "rssMb": 115
+          "wallMs": 4,
+          "stallMs": 17,
+          "rssMb": 123
         },
         "migrate.apply": {
-          "wallMs": 139.8,
-          "stallMs": 8,
-          "rssMb": 116
+          "wallMs": 171.9,
+          "stallMs": 15,
+          "rssMb": 129
         },
         "delete.apply": {
-          "wallMs": 109.7,
-          "stallMs": 9,
-          "rssMb": 111
+          "wallMs": 154.2,
+          "stallMs": 16,
+          "rssMb": 123
         },
         "import.apply": {
-          "wallMs": 385.1,
+          "wallMs": 353.9,
           "stallMs": 12,
-          "rssMb": 145
+          "rssMb": 171
         },
         "sync.preview": {
-          "wallMs": 18.7,
-          "stallMs": 6,
-          "rssMb": 130
+          "wallMs": 9.5,
+          "stallMs": 10,
+          "rssMb": 146
         }
       }
     },
     "full": {
-      "node": "v24.21.0",
-      "generatedAt": "2026-11-17T08:02:13.709Z",
-      "calibrationMs": 56.1,
+      "node": "v24.22.3",
+      "generatedAt": "2026-11-30T00:18:25.666Z",
+      "calibrationMs": 52.3,
       "scenarios": {
         "calibration.cpu": {
-          "wallMs": 56.1,
-          "stallMs": 53,
-          "rssMb": 182
+          "wallMs": 52.3,
+          "stallMs": 50,
+          "rssMb": 186
         },
         "plugin.register": {
-          "wallMs": 0.7,
+          "wallMs": 1.3,
           "stallMs": 0,
-          "rssMb": 110
+          "rssMb": 118
         },
         "scan.cold": {
-          "wallMs": 179.4,
-          "stallMs": 6,
-          "rssMb": 130
-        },
-        "state.cold": {
-          "wallMs": 232.2,
-          "stallMs": 43,
+          "wallMs": 691.5,
+          "stallMs": 23,
           "rssMb": 157
         },
+        "scan.warm": {
+          "wallMs": 30.8,
+          "stallMs": 2,
+          "rssMb": 155
+        },
+        "state.cold": {
+          "wallMs": 750.2,
+          "stallMs": 49,
+          "rssMb": 165
+        },
         "state.warm": {
-          "wallMs": 37.2,
-          "stallMs": 33,
-          "rssMb": 172
+          "wallMs": 31.5,
+          "stallMs": 27,
+          "rssMb": 164
         },
         "transcript.large": {
-          "wallMs": 896.8,
-          "stallMs": 32,
-          "rssMb": 387
+          "wallMs": 871.4,
+          "stallMs": 29,
+          "rssMb": 406
         },
         "transcript.page": {
-          "wallMs": 9.7,
+          "wallMs": 9.5,
           "stallMs": 5,
-          "rssMb": 394
+          "rssMb": 415
         },
         "export.20": {
-          "wallMs": 122.8,
-          "stallMs": 39,
-          "rssMb": 162
+          "wallMs": 118.7,
+          "stallMs": 38,
+          "rssMb": 168
         },
         "import.plan": {
-          "wallMs": 123.5,
-          "stallMs": 16,
-          "rssMb": 169
-        },
-        "migrate.preview": {
-          "wallMs": 148.4,
-          "stallMs": 13,
-          "rssMb": 188
-        },
-        "delete.preview": {
-          "wallMs": 133.8,
-          "stallMs": 10,
-          "rssMb": 167
-        },
-        "migrate.apply": {
-          "wallMs": 388.3,
-          "stallMs": 17,
+          "wallMs": 144.3,
+          "stallMs": 19,
           "rssMb": 178
         },
+        "migrate.preview": {
+          "wallMs": 105.3,
+          "stallMs": 41,
+          "rssMb": 184
+        },
+        "delete.preview": {
+          "wallMs": 76.4,
+          "stallMs": 35,
+          "rssMb": 182
+        },
+        "migrate.apply": {
+          "wallMs": 968.6,
+          "stallMs": 29,
+          "rssMb": 200
+        },
         "delete.apply": {
-          "wallMs": 301.4,
-          "stallMs": 13,
-          "rssMb": 153
+          "wallMs": 974.5,
+          "stallMs": 33,
+          "rssMb": 162
         },
         "import.apply": {
-          "wallMs": 445.2,
+          "wallMs": 461.5,
           "stallMs": 20,
-          "rssMb": 175
+          "rssMb": 180
         },
         "sync.preview": {
-          "wallMs": 183.2,
-          "stallMs": 25,
-          "rssMb": 210
+          "wallMs": 81.7,
+          "stallMs": 28,
+          "rssMb": 226
         }
       }
     }
