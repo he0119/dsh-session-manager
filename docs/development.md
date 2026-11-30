@@ -514,7 +514,7 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 
 ```sh
 pnpm run build                                    # 产物必须先存在（插件入口指向 lib/index.js）
-npx @deepseek-ai/dsh@next plugin --profile <name> add <本目录>
+npx @deepseek-ai/dsh@alpha plugin --profile <name> add <本目录>
 # 然后重启 DSH
 ```
 
@@ -526,7 +526,7 @@ npx @deepseek-ai/dsh@next plugin --profile <name> add <本目录>
 `DSH_PROFILE` / `DSH_PROFILE_DIR` / `DSH_HOME` 是宿主真实提供的环境变量，需要时可直接用。
 
 不要用日常在用的实例做开发验证：照 [README](../README.md) 的方式另建一个开发 profile
-（`dsh <name>` 就是 `dsh --profile <name>`），在另一个端口上起它。Host 半侧的改动必须**重启**才生效。
+（`npx @deepseek-ai/dsh@alpha <name>` 就是 `npx @deepseek-ai/dsh@alpha --profile <name>`），在另一个端口上起它。Host 半侧的改动必须**重启**才生效。
 
 ## 改动后至少跑什么
 

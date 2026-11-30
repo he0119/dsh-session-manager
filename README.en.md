@@ -28,28 +28,15 @@ grouping — so the sidebar shows the right grouping the moment it finishes.
 
 ## Install
 
-From npm (recommended):
+Requires DSH `0.2.3-alpha.3` or newer.
 
-The minimum host version is `0.2.3-alpha.3`, with the range `^0.2.3-alpha.3`.
-
-```bash
-npx @deepseek-ai/dsh@alpha plugin --profile desktop add @he0119/dsh-session-manager
-# then restart DSH
+```sh
+npx @deepseek-ai/dsh@alpha plugin --profile web add @he0119/dsh-session-manager
 ```
 
-From this checkout while developing (`lib/` is not committed, so build first):
+`web` is the profile name; use yours, then restart it (`npx @deepseek-ai/dsh@alpha web`).
 
-```bash
-pnpm install && pnpm run build
-npx @deepseek-ai/dsh@alpha plugin --profile desktop add /path/to/dsh-session-manager
-# then restart DSH
-```
-
-After the restart the sidebar gains a **Session management** icon that opens as a full main-column
-page.
-
-`github:` installs are **not** supported: the build runs in `prepublishOnly` and `lib/` stays out of
-git, so a git install gets no artifacts.
+After the restart the sidebar gains a **Session management** icon that opens as a full main-column page.
 
 ## Where things are
 
