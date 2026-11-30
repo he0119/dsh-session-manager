@@ -138,13 +138,13 @@ jobs:
 
       # --access public 对带 scope 的包是必需的：scoped 包默认 restricted，而 restricted 需要付费组织。
       # package.json 里的 publishConfig.access 已经声明过一次，这里再显式给一次——发布是唯一不可撤销的动作，
-      # 参数摆在眼前比藏在配置里好。--provenance 附上构建来源证明（要求 package.json 的 repository 指向本仓库；
-      # 可信发布下 pnpm 本来就会附上，这里显式写出来免得哪天默认值变了没人注意）。
+      # 参数摆在眼前比藏在配置里好。不带 --provenance：可信发布由 pnpm 用这次 OIDC 身份换凭据并签名来源；
+      # 退回长期 token 发布时才需要显式加，并先给 package.json 补上 repository。
       # --no-git-checks：标签构建是 detached HEAD，pnpm 那三条 git 检查（干净、在发布分支、跟远程同步）
       # 在这里没有意义，关掉比让它们靠"CI 里恰好跳过"更明确。
       - name: 发布到 npm
         if: steps.check.outputs.skip != 'true'
-        run: pnpm publish --provenance --access public --no-git-checks
+        run: pnpm publish --access public --no-git-checks
 
       - name: 该版本已存在，跳过发布
         if: steps.check.outputs.skip == 'true'

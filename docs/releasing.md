@@ -7,8 +7,8 @@
 发一次版是两步：版本号提交走 PR 合进 main，再给合并后的那个提交打标签、只推标签（见「一次发布」）。
 
 依赖、构建与**发布**都走 pnpm（`packageManager` 钉在 `pnpm@12.23.0`）。发布那两步因此是
-`pnpm view` 查线上版本、`pnpm publish --provenance --access public --no-git-checks` 真发布：pnpm
-自己支持可信发布，OIDC 凭据由它换，公开包的 provenance 在可信发布下也会自动附上。`--no-git-checks`
+`pnpm view` 查线上版本、`pnpm publish --access public --no-git-checks` 真发布：pnpm
+自己支持可信发布，OIDC 凭据由它换，来源证明也由它用这次身份签好，不需要再写 `--provenance`。`--no-git-checks`
 是因为标签构建是 detached HEAD，pnpm 那三条 git 检查在那时没有意义。
 
 ## 包名与 scope
@@ -22,7 +22,7 @@
 
 - `publishConfig.access = "public"`：scoped 包**默认 restricted**，而 restricted 需要付费组织。
   工作流里另外显式写了 `--access public`，两处一致。
-- `repository.url` 必须指向本仓库：`--provenance` 要求包元数据里的仓库与工作流所在的仓库一致，
+- `repository.url` 必须指向本仓库：来源签名要求包元数据里的仓库与工作流所在的仓库一致，
   缺了或写错会在生成证明那一步失败。
 
 ## 首版是一次性例外：必须手动发
@@ -69,8 +69,8 @@ pnpm publish --access public --no-git-checks
 发新包或换工作流文件名时，要连 Allowed actions 一起核对。名字对不上（大小写、`.yml` 后缀、仓库
 归属）会在 OIDC 换 token 那一步失败；动作没放行则在 PUT 那一步拿到
 `403 ... OIDC permission denied for this action`——它出现在 OIDC 换 token **成功之后**，别当成
-工作流或标签的毛病。`--provenance` 会一并附上构建来源证明，所以发布产物能追溯到具体的 commit
-与工作流。
+工作流或标签的毛病。可信发布会用这次 OIDC 身份为产物签名来源，所以发布产物能追溯到具体的
+commit 与工作流。
 
 ## 一次发布
 
