@@ -63,8 +63,9 @@ let packed
 try {
   packed = spawnSync(
     pnpm.command,
-    // --ignore-scripts：本包没有 prepack/prepare，但万一将来加了，也不该在自检里顺带跑构建。
-    [...pnpm.args, 'pack', '--dry-run', '--json', '--ignore-scripts'],
+    // 跳过生命周期脚本：本包没有 prepack/prepare，但万一将来加了，也不该在自检里顺带跑构建。
+    // 用环境变量而不是命令行开关——开关的名字随 pnpm 大版本变，环境变量不受影响。
+    [...pnpm.args, 'pack', '--dry-run', '--json'],
     {
       cwd: root,
       encoding: 'utf8',
@@ -76,6 +77,7 @@ try {
         npm_config_store_dir: join(sandbox, 'store'),
         XDG_CACHE_HOME: join(sandbox, 'cache'),
         npm_config_update_notifier: 'false',
+        npm_config_ignore_scripts: 'true',
       },
     },
   )

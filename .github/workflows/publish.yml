@@ -31,8 +31,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 发布固定使用 Node 24.11：它属于本包 engines 的支持范围，与 CI 那条钉在 22.19 的分开，
-      # 免得为了发布换 Node 牵动构建环境。pnpm 版本来自 package.json 的 packageManager（12.21.0）。
+      # 发布固定使用 Node 24.22.3：与本包 engines 的下限、CI 那条是同一个版本，免得为发布另换环境。
+      # pnpm 版本来自 package.json 的 packageManager（12.23.0）。
       # `install: false`：下面要先把标签校验完再装依赖，这里只把 pnpm 与 Node 摆好。
       - uses: pnpm/setup@v3
         with:
