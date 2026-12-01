@@ -519,10 +519,10 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
   )
 })
 
-test('项目菜单按需展开，详情和批量栏随状态出现', () => {
-  assert.match(ruleBody('.dsm-tree'), /position-area:\s*block-end/, '项目菜单跟随入口')
-  assert.match(ruleBody('.dsm-tree:popover-open'), /display:\s*flex/, '在原生浮层打开时显示内容')
-  assert.match(ruleBody('.dsm-tree:not(:popover-open)'), /display:\s*none/, '项目菜单关闭时让出列表空间')
+test('项目列表收起时让出空间，详情和批量栏随状态出现', () => {
+  assert.match(ruleBody('.dsm-tree[hidden]'), /display:\s*none/, '项目列表关闭时让出空间')
+  assert.match(ruleBody('.dsm-treeList'), /overflow:\s*auto/, '项目列表独立滚动')
+  assert.match(css, /@container dsm-page \(max-width: 760px\)\s*\{\s*\.dsm-workbench\s*\{[^}]*flex-direction:\s*column/, '窄屏时把项目列表放到会话列表上方')
   assert.match(ruleBody(".dsm-inspector[data-empty='true']"), /display:\s*none/, '未打开详情时让出列表空间')
   assert.match(ruleBody('.dsm-bulkActions[hidden]'), /display:\s*none/, '无选择时隐藏批量操作')
   assert.match(ruleBody('.dsm-scrim'), /position:\s*absolute/, '窄屏遮罩不挤压列表')

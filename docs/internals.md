@@ -318,14 +318,15 @@
   从侧栏进来之后内容列占满主栏、页面本身不滚；页头是一条工具条，库路径与版本收进底部状态栏；列表
   平铺、表头吸顶、动作行钉底。它取代了下面那条在设置弹窗里成立的两行页头。它自己的"页头里放页签"
   那一半已被 [去掉页签那篇](../.agents/notes/implemented/architecture/2026-11-12-no-page-tabs.md) 取代。
+- [项目列表可手动显示或隐藏](../.agents/notes/implemented/feature/2026-12-01-toggle-project-sidebar.md)：
+  显示开关保留当前项目筛选，窄屏上的详情只覆盖会话列表。
 - [去掉页签：四件事各是一处入口 + 一个宽弹窗](../.agents/notes/implemented/architecture/2026-11-12-no-page-tabs.md)：
   页面只剩列表，勾选成了唯一的输入；导出进动作行（按下去就下载）、导入与备份进状态栏、同步变页头
   状态，后两件是 1080 宽的弹窗、导入是 640 的窄弹窗。它取代了上面那条的"页头里放页签"，也取代了
   [备份是独立分页](../.agents/notes/implemented/architecture/2026-10-07-backups-are-their-own-page.md)
   的落点（那份清单还在，位置换成状态栏那枚入口）。
 - [窄屏浮动面板点外面就收起](../.agents/notes/implemented/bug-fix/2026-11-13-overlay-closes-on-outside-click.md)：
-  左栏与右栏两层浮动面板共用一层空白：它接住点击、只做"收起"这一件事（不穿透到列表行），挂在主栏里
-  所以 960–1180 那一档常驻的左栏照旧点得动；显不显示由 CSS 读两层各自的状态，宽屏不受影响。
+  窄屏的详情遮罩接住列表上的点击，关闭详情。遮罩放在主栏内，项目列表仍然可用。
 - [点整行看详情](../.agents/notes/implemented/architecture/2026-11-13-row-click-shows-the-detail.md)：
   一行会话的主诉求是"看这一条"，所以点整行就把右栏交给它（挡掉 `<label>` 转给勾选框的默认动作）；
   勾选框只管勾选，行尾那枚「详情」留给键盘。

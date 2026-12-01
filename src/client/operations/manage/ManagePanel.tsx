@@ -37,7 +37,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, IconChevronDownOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, IconChevronDownOutlineRegular, IconPanelLeftOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import {
   archiveSessions,
@@ -129,6 +129,7 @@ export function ManagePanel({
    */
   focusId,
 }: PanelShare & { focusId?: string | undefined }): React.ReactElement {
+  const [showProjectList, setShowProjectList] = React.useState(true)
   const sessions = state?.sessions ?? []
   // 归档能力位与清单无关（`/meta` 先给），所以它用 `state ?? meta`：清单还在读时也不会先把
   // "这个宿主没有 workspaceRegistry"画上去。
@@ -930,6 +931,11 @@ export function ManagePanel({
   const pickerKind = (state ?? meta)?.pickerKind ?? null
   /** 表头那一列的箭头：只有当前排序列才有。 */
   const sortArrow = (key: SessionSortKey): string => (sort.key === key ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : '')
+  const treeToggleLabel = t(showProjectList ? 'list.tree.close' : 'list.tree.open')
+  const collapsedProject = !showProjectList && projectPath !== null
+    ? projectOptions.find((option) => option.path === projectPath)?.name ?? projectPath
+    : null
+  const treeToggleHint = collapsedProject === null ? treeToggleLabel : `${treeToggleLabel} · ${collapsedProject}`
 
   return (
     <>
@@ -964,19 +970,34 @@ export function ManagePanel({
       ))}
 
       <div className="dsm-workbench">
+        <SessionTree
+          t={t}
+          hidden={!showProjectList}
+          total={topLevelTotal}
+          options={projectOptions}
+          value={projectPath}
+          onPick={(path) => setProject?.({ path })}
+          pickState={treePickState}
+          onToggleGroup={toggleProject}
+          loading={state === null}
+        />
         <div className="dsm-workbenchMain">
           <div className="dsm-card dsm-cardFill">
             <div className="dsm-cardHead">
-              <SessionTree
-                t={t}
-                total={topLevelTotal}
-                options={projectOptions}
-                value={projectPath}
-                onPick={(path) => setProject?.({ path })}
-                pickState={treePickState}
-                onToggleGroup={toggleProject}
-                loading={state === null}
-              />
+              <Hint text={treeToggleHint}>
+                <Button
+                  className="dsm-treeToggle"
+                  variant="toolbar"
+                  size="sm"
+                  aria-controls="dsm-tree"
+                  aria-expanded={showProjectList}
+                  aria-label={treeToggleHint}
+                  icon={<IconPanelLeftOutlineRegular aria-hidden="true" />}
+                  onClick={() => setShowProjectList(!showProjectList)}
+                >
+                  {collapsedProject !== null && <span className="dsm-projectButtonLabel">{collapsedProject}</span>}
+                </Button>
+              </Hint>
               <SessionSearch filter={filter} t={t} />
               {state !== null && <SessionFilterMenu filter={filter} t={t} />}
               <span className="dsm-spacer" />
@@ -1148,30 +1169,30 @@ export function ManagePanel({
             aria-hidden="true"
             onClick={() => setDetail({ id: null })}
           />
-        </div>
 
-        <SessionInspector
-          t={t}
-          session={inspected}
-          projectName={inspectedProject}
-          parentTitle={inspectedParentTitle}
-          fileCount={inspected === null ? undefined : inspected.files.length}
-          remote={remote}
-          checked={inspected !== null && picked.includes(inspected.id)}
-          archiveAvailable={archiveAvailable}
-          busy={busy !== null}
-          lockedTip={inspectedLock?.tip}
-          onClose={() => setDetail({ id: null })}
-          onTranscript={() => {
-            if (inspected !== null) setInspecting(inspected)
-          }}
-          onArchive={() => {
-            if (inspected !== null) void doArchive(inspected.archived !== true, [inspected.id])
-          }}
-          onPick={() => {
-            if (inspected !== null) picking.toggle(inspected)
-          }}
-        />
+          <SessionInspector
+            t={t}
+            session={inspected}
+            projectName={inspectedProject}
+            parentTitle={inspectedParentTitle}
+            fileCount={inspected === null ? undefined : inspected.files.length}
+            remote={remote}
+            checked={inspected !== null && picked.includes(inspected.id)}
+            archiveAvailable={archiveAvailable}
+            busy={busy !== null}
+            lockedTip={inspectedLock?.tip}
+            onClose={() => setDetail({ id: null })}
+            onTranscript={() => {
+              if (inspected !== null) setInspecting(inspected)
+            }}
+            onArchive={() => {
+              if (inspected !== null) void doArchive(inspected.archived !== true, [inspected.id])
+            }}
+            onPick={() => {
+              if (inspected !== null) picking.toggle(inspected)
+            }}
+          />
+        </div>
       </div>
 
       {/* 删除弹窗：清单与「确认」在同一块地方（见 ConfirmDialog.tsx 的说明）。 */}

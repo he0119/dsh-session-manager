@@ -92,6 +92,7 @@ export const CSS = `
 }
 
 .dsm-root {
+  container: dsm-page / inline-size;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -220,7 +221,7 @@ export const CSS = `
   gap: 10px;
 }
 /* 列表那张卡片：吃满页面剩下的高度，头、筛选、动作行不动，中间的表自己滚。 */
-.dsm-cardFill { flex: 1; min-height: 0; overflow: hidden; }
+.dsm-cardFill { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .dsm-cardHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dsm-cardTitle { font-weight: 600; }
 /*
@@ -611,29 +612,25 @@ export const CSS = `
   container-type: inline-size;
 }
 /*
- * 主栏是浮动面板外面那层空白（.dsm-scrim）的定位参照：它铺的就是这张卡片这一块，不越到左栏去。
+ * 主栏容纳会话列表与详情。窄屏下，详情和遮罩都相对主栏定位，不挡住堆在主栏上方的项目列表。
  */
 .dsm-workbenchMain {
   position: relative;
   display: flex;
-  flex-direction: column;
+  gap: 16px;
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
 .dsm-tree {
-  inset: auto;
-  margin: 6px;
-  position-area: block-end span-inline-end;
-  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
   box-sizing: border-box;
-  width: min(320px, calc(100vw - 24px));
-  max-height: min(360px, calc(100dvh - 24px));
+  flex: none;
+  width: 208px;
+  min-height: 0;
   overflow: hidden;
 }
-.dsm-tree:popover-open { display: flex; flex-direction: column; gap: 8px; }
-.dsm-tree:not(:popover-open) { display: none; }
-.dsm-treeToggle { max-width: min(220px, 100%); }
+.dsm-tree[hidden] { display: none; }
+.dsm-treeToggle { min-width: 0; max-width: min(220px, 100%); }
 .dsm-projectButtonLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsm-treeList {
   flex: 1;
@@ -657,6 +654,9 @@ export const CSS = `
 .dsm-treeCheck { flex: none; width: 14px; display: flex; align-items: center; opacity: 0; }
 .dsm-treeRow:hover .dsm-treeCheck, .dsm-treeRow:focus-within .dsm-treeCheck { opacity: 1; }
 .dsm-treeCheck:has(input:checked), .dsm-treeCheck:has(input:indeterminate) { opacity: 1; }
+@media (hover: none) {
+  .dsm-treeCheck { opacity: 1; }
+}
 /*
  * 名字与条数是同一个按钮：点整行就是"只看这个项目"。勾选框是它的兄弟节点，不是它的子节点——
  * 按钮里套 checkbox 是非法嵌套，点勾选框也会被读成"选了项目"。
@@ -675,7 +675,6 @@ export const CSS = `
   color: inherit;
   text-align: left;
   /* 它整块都是可点的（选中这个项目），光标得说出来；悬停底色在它外面那层行上。 */
-  cursor: pointer;
   cursor: pointer;
 }
 .dsm-treePick:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #3370ff); outline-offset: 1px; border-radius: 6px; }
@@ -1568,6 +1567,10 @@ export const CSS = `
   color: var(--dsw-alias-label-primary, #1f2329);
   max-height: 320px; overflow: auto;
 }
+@container dsm-page (max-width: 760px) {
+  .dsm-workbench { flex-direction: column; }
+  .dsm-tree { width: 100%; max-height: min(200px, 35%); }
+}
 @container (max-width: 1180px) {
   .dsm-inspector {
     position: absolute;
@@ -1577,7 +1580,7 @@ export const CSS = `
     z-index: 7;
     width: min(340px, 100%);
     display: flex;
-    /* 与左栏同一套：关着时挪到右边界之外、不可见但还在版上，滑出去之后才隐藏。 */
+    /* 关着时挪到右边界之外、不可见但还在版上，滑出去之后才隐藏。 */
     visibility: hidden;
     transform: translateX(100%);
     transition: transform 160ms ease-out, visibility 0s linear 160ms;
@@ -1590,9 +1593,7 @@ export const CSS = `
     transition-delay: 0s;
   }
   /*
-   * 右栏成了浮动面板、而且真的摆着一条会话时，外面那层空白也显形：点它就收起（左栏这一档仍是常驻的
-   * 一列，那层空白挂在主栏里，所以点左栏照旧是"只看这个项目"）。右栏在 DOM 里排在主栏之后，
-   * 只能从工作台那一层问"右栏开着没有"——:has() 问的是同一个 data-empty。
+   * 右栏有详情时才显示遮罩。遮罩和右栏都在主栏里，所以项目列表仍可切换。
    */
   .dsm-scrim {
     display: block;
@@ -1600,7 +1601,7 @@ export const CSS = `
     visibility: hidden;
     transition: visibility 0s linear 160ms;
   }
-  .dsm-workbench:has(.dsm-inspector[data-empty='false']) .dsm-scrim {
+  .dsm-workbenchMain:has(.dsm-inspector[data-empty='false']) .dsm-scrim {
     visibility: visible;
     transition-delay: 0s;
   }

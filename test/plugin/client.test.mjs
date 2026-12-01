@@ -77,7 +77,7 @@ const REUSED_COMMON = ['cancel', 'close', 'loading', 'save']
  * 与 null 不能混，所以单开一个种子而不是挤进 `nulls`）。它是渲染顺序里**第一个** `useState(undefined)`
  * 的状态（外壳的钩子先于任何分页跑；设置表单里那几个 undefined 状态都在后面）。
  */
-function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arrays = [], strings = [], nulls = [], meta = undefined, sets = []) {
+function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arrays = [], strings = [], nulls = [], meta = undefined, sets = [], projectList = undefined) {
   let seededPanel = false
   // useState 的调用序号（同一次渲染里的先后）：`sets` 记下"第几个状态位被 set 成了什么"，
   // 于是用例能核"这个位先收到进度、后来又清回 null"这种成对的事。
@@ -161,6 +161,12 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
       // "一条都没勾所以禁用"这条分支，断言等于没测到宿主能力那件事（见下面那个用例的注释）。
       if (arraySeeds.length > 0 && Array.isArray(value) && value.length === 0) {
         return [arraySeeds.shift(), set]
+      }
+      if (projectList !== undefined && owner === 'ManagePanel' && mine === projectList.slot) {
+        return [projectList.open, set]
+      }
+      if (projectList?.path !== undefined && owner === 'ManagerPanel' && value?.path === null) {
+        return [{ path: projectList.path }, set]
       }
       if (stringSeeds.length > 0 && value === '') {
         return [stringSeeds.shift(), set]
@@ -462,7 +468,7 @@ function fakeDocument(nodes) {
 }
 
 /** 按模块加载器的契约执行产物，返回工厂与其 id。 */
-function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = {}) {
+function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch, projectList } = {}) {
   let entry = null
   const nodes = []
   const sandbox = {
@@ -482,7 +488,7 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
   assert.ok(entry !== null, '产物必须以 window.__ModuleLoader__.load({ id, factory }) 报名')
   const recorded = []
   const sets = []
-  const react = fakeReact(recorded, firstNull, panel, arrays, strings, nulls, meta, sets)
+  const react = fakeReact(recorded, firstNull, panel, arrays, strings, nulls, meta, sets, projectList)
   const mod = entry.factory((specifier) => {
     if (specifier === 'react') return react
     if (specifier === 'react/jsx-runtime') {
@@ -543,6 +549,7 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
         MenuSurface: (props) => react.createElement('div', props, props.children),
         Pill: (props) => react.createElement('span', {}, props.children),
         IconSlidersTwoOutlineRegular: () => null,
+        IconPanelLeftOutlineRegular: () => null,
         /*
          * `Checkbox` 的假对象：真的那个是 `<label>` 包 `<input type=checkbox>` 与可见 label。用例核的是
          * 勾选态、禁用态与无障碍名字（`label` 传空串时名字由外面的行 label 兜底）。
@@ -668,8 +675,8 @@ test('客户端产物：导出面符合客户端插件契约', { skip }, () => {
 })
 
 /** 跑一次 apply，收下所有注册面（后面几个用例共用）。 */
-function mount({ translate, state, meta, panel, arrays, strings, nulls, configForms, credentials, pluginNavigation, fetch } = {}) {
-  const { mod, nodes, recorded, sets } = loadBundle({ firstNull: state, panel, arrays, strings, nulls, meta, fetch })
+function mount({ translate, state, meta, panel, arrays, strings, nulls, configForms, credentials, pluginNavigation, fetch, projectList } = {}) {
+  const { mod, nodes, recorded, sets } = loadBundle({ firstNull: state, panel, arrays, strings, nulls, meta, fetch, projectList })
   const registrations = []
   const dictionaries = []
   const effects = []
@@ -3227,21 +3234,33 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.ok(text.includes('工作区甲'), '在册项目那一格写工作区标题')
   assert.ok(text.includes('/home/u/dev/beta'), '没登记的目录那一格写路径')
   assert.ok(text.includes('list.shown:{"shown":2,"total":4}'), '筛过之后报"显示 2 / 4 条"')
-  // 卡头这枚开关只在窄屏出现（CSS 藏起来），它是项目栏收成浮层之后唯一的入口
+  // 这枚按钮一直在会话列表工具栏上，控制项目栏占不占位置。
   const toggle = recorded.find((node) => String(node.props?.className) === 'dsm-treeToggle')
-  assert.ok(toggle, '卡头有项目栏的窄屏开关')
-  assert.equal(toggle.props.popoverTarget, tree.props.id, '按钮控制项目菜单')
-  assert.equal(tree.props.popover, 'auto', '原生浮层默认关闭，支持退出键')
-  assert.ok(elementsOf(tree).some((node) => node.props?.placeholder === 'list.project.search'), '项目菜单可搜索')
+  assert.ok(toggle, '卡头有项目列表的开关')
+  assert.equal(tree.props.hidden, false, '默认展开项目栏')
+  assert.equal(toggle.props['aria-expanded'], true)
+  assert.equal(toggle.props['aria-label'], 'list.tree.close')
+  assert.ok(elementsOf(tree).some((node) => node.props?.placeholder === 'list.project.search'), '项目列表可搜索')
   assert.equal(toggle.props['aria-controls'], 'dsm-tree', '开关点名它展开的是哪一栏')
+  sets.length = 0
+  toggle.props.onClick()
+  assert.equal(sets.length, 1, '收起时只改显示状态')
+  assert.equal(sets[0].value, false)
+  const collapsed = mount({ state, panel: 'manage', arrays: [[], ['blank']], projectList: { open: false, slot: sets[0].slot, path: '/home/u/dev/alpha' } })
+  strings(collapsed.registrations[0].component(collapsed.registrations[0].registration.inject()))
+  const hiddenTree = collapsed.recorded.find((node) => node.props?.id === 'dsm-tree')
+  const reopen = collapsed.recorded.find((node) => node.props?.className === 'dsm-treeToggle')
+  assert.equal(hiddenTree.props.hidden, true)
+  assert.equal(reopen.props['aria-expanded'], false)
+  assert.equal(reopen.props['aria-label'], 'list.tree.open · 工作区甲')
+  assert.ok(strings(reopen).includes('工作区甲'), '收起时仍显示当前项目名称')
+  assert.deepEqual(namedElements(collapsed.recorded, 'SessionRow').map((node) => node.props.session.id), ['a-2'], '收起时继续按当前项目和类别筛选')
+  collapsed.sets.length = 0
+  reopen.props.onClick()
+  assert.deepEqual(collapsed.sets.map(({ value }) => value), [true], '重新打开也只改显示状态')
 
   /*
-   * 浮层外面那层空白：窄屏有浮层打开时（左栏的项目与筛选 / 右侧的详情），点它就收起，不必先找到
-   * 那一层里那枚「关闭」。
-   *
-   * 它一直挂在页面上（显不显示由 CSS 读浮层自己的状态，见 test/plugin/styles.test.mjs），这里核的是位置与
-   * 那一下点击：它挂在**主栏**里、不占工作台那一层——左栏在 960–1180 那一档还是常驻的一列，
-   * 挂在工作台上就会把左栏一起盖住。
+   * 窄屏的详情与遮罩一起挂在主栏内，让项目列表仍可操作。点遮罩关闭详情。
    */
   const scrim = recorded.find((node) =>
     String(node.props?.className ?? '').split(/\s+/).includes('dsm-scrim'),
@@ -3265,9 +3284,11 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.equal(
     kidsOf(workbench).indexOf(scrim),
     -1,
-    '不占工作台那一层：左栏在 960–1180 是常驻的一列，挂在那里会把左栏一起盖住',
+    '遮罩不盖住项目列表',
   )
   assert.ok(kidsOf(main).includes(scrim), '挂在主栏里（它铺的就是列表这块）')
+  assert.equal(typeNameOf(kidsOf(workbench)[0].type), 'SessionTree', '项目列表是主栏之前的独立一栏')
+  assert.equal(typeNameOf(kidsOf(main).at(-1).type), 'SessionInspector', '详情的定位范围也限在主栏')
 
   sets.length = 0
   scrim.props.onClick()

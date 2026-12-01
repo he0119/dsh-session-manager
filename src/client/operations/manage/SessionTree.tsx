@@ -1,5 +1,5 @@
 /**
- * 会话列表顶部的项目选择菜单。项目行仍可整组勾选当前结果。
+ * 会话管理页的项目左栏。项目行可整组勾选当前结果。
  *
  * @module dsh-session-manager/client/operations/manage/SessionTree
  */
@@ -7,7 +7,7 @@
 import * as React from 'react'
 
 import { Hint } from '../../shared/ui/Hint.tsx'
-import { Button, IconChevronDownOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { Translate } from '../../shared/i18n/locales.ts'
 import { GroupCheckbox } from '../../shared/ui/sessionList.tsx'
@@ -31,6 +31,7 @@ export interface SessionTreePickState {
 
 export interface SessionTreeProps {
   t: Translate
+  hidden: boolean
   /** 整库条数（「全部项目」那一行用）。 */
   total: number
   options: readonly SessionTreeOption[]
@@ -47,13 +48,14 @@ export interface SessionTreeProps {
 }
 
 /**
- * 项目选择菜单。
+ * 可收起的项目列表。
  *
  * @param props 选项、当前项目和操作。
- * @returns 入口和随入口定位的浮层。
+ * @returns 与会话列表同级的项目栏。
  */
 export function SessionTree({
   t,
+  hidden,
   total,
   options,
   value,
@@ -63,24 +65,13 @@ export function SessionTree({
   loading,
 }: SessionTreeProps): React.ReactElement {
   const [search, setSearch] = React.useState({ query: '' })
-  const menu = React.useRef<HTMLElement>(null)
   const query = search.query.trim().toLowerCase()
   const visible = options.filter(({ path, name }) => name.toLowerCase().includes(query) || path.toLowerCase().includes(query))
-  const choose = (path: string | null): void => {
-    onPick(path)
-    menu.current?.hidePopover()
-  }
   return (
-    <>
-    <Button className="dsm-treeToggle" variant="outline" size="sm" popoverTarget="dsm-tree" aria-controls="dsm-tree" icon={<IconChevronDownOutlineRegular />}>
-      <span className="dsm-projectButtonLabel">{value === null ? t('list.project.all') : options.find((option) => option.path === value)?.name ?? value}</span>
-    </Button>
     <aside
       id="dsm-tree"
-      ref={menu}
       className="dsm-card dsm-tree"
-      popover="auto"
-      onToggle={(event) => { if (event.newState === 'closed') setSearch({ query: '' }) }}
+      hidden={hidden}
       aria-label={t('list.tree.label')}
     >
       <Input type="search" value={search.query} placeholder={t('list.project.search')} aria-label={t('list.project.search')}
@@ -94,12 +85,7 @@ export function SessionTree({
             <div className="dsm-treeRow" data-selected={value === null ? 'true' : undefined}>
               {/* 与项目行同一个缩进：勾选框那一格留空，项目名才排成一条线。 */}
               <span className="dsm-treeCheck" aria-hidden="true" />
-              <button
-            type="button"
-            className="dsm-treePick"
-            aria-current={value === null ? 'true' : undefined}
-            onClick={() => choose(null)}
-          >
+              <button type="button" className="dsm-treePick" aria-current={value === null ? 'true' : undefined} onClick={() => onPick(null)}>
                 <span className="dsm-treeIcon" aria-hidden="true" />
                 <span className="dsm-treeName">{t('list.project.all')}</span>
                 <span className="dsm-treeCount">{total}</span>
@@ -125,7 +111,7 @@ export function SessionTree({
                     )}
                   </span>
                   <Hint text={option.tip} side="right">
-                    <button type="button" className="dsm-treePick" aria-current={option.path === value ? 'true' : undefined} onClick={() => choose(option.path)}>
+                    <button type="button" className="dsm-treePick" aria-current={option.path === value ? 'true' : undefined} onClick={() => onPick(option.path)}>
                       <WorkspaceIcon />
                       <span className="dsm-treeName">{option.name}</span>
                       <span className="dsm-treeCount">{option.count}</span>
@@ -137,8 +123,6 @@ export function SessionTree({
           </>
         )}
       </div>
-
     </aside>
-    </>
   )
 }
