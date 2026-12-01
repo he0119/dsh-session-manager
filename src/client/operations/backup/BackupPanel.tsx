@@ -1,5 +1,5 @@
 /**
- * 「备份与回滚」弹窗：那几件会写入磁盘的操作共同的后悔面。入口在页面底部状态栏（不是页签：它不属于
+ * 「恢复」弹窗：那几件会写入磁盘的操作共同的后悔面。入口在页头（不是页签：它不属于
  * 其中任何一件动作），见 [ManagerPanel.tsx](../../shell/ManagerPanel.tsx)。
  *
  * 为什么单独一页、而不是留在「迁移」页底部：这张清单里躺的不只是迁移留下的备份——删除（`delete`）
@@ -50,7 +50,7 @@ function backupKindLabel(
   return 'backup.kind.migrate'
 }
 
-/** 「备份与回滚」弹窗。 */
+/** 「恢复」弹窗。 */
 export function BackupPanel({
   t,
   reload,
@@ -185,7 +185,7 @@ export function BackupPanel({
           // 还原之后注册表也可能被改回去（回滚会），所以清单与会话库都重读一遍。
           void reload().then(() => load())
         },
-        // 「备份与回滚」这一面是 1080，状态窗与结果页跟着它。
+        // 「恢复」这一面是 1080，状态窗与结果页跟着它。
         wide: true,
       },
     )

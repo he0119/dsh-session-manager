@@ -1,6 +1,6 @@
 // 删除与归档这两条端点：都只改本机的会话目录与注册表，改完广播一条"库变了"。
 //
-// 删除不碰注册表（登记与归档状态原样还在），所以恢复走的是备份与回滚那一份清单；归档只改注册表的
+// 删除不碰注册表（登记与归档状态原样还在），所以恢复走的是「恢复」那一份清单；归档只改注册表的
 // 归档集，然后把改动交给宿主认下（`takesEffect` 说的就是它）。
 //
 // @module dsh-session-manager/operations/remove/http
@@ -64,7 +64,7 @@ export function removeHandlers(ctx: WebContext): Record<string, Handler> {
   /**
    * 删除会话：`mode=apply` 才真删（**先备份再删**），缺省只预览。
    *
-   * 恢复不在这里：删掉的那份就在本插件备份根下，走「备份与回滚」那份清单（见 journal.ts 的
+   * 恢复不在这里：删掉的那份就在本插件备份根下，走「恢复」那份清单（见 journal.ts 的
    * `BackupKind`）。删除**不碰注册表**，所以恢复之后登记与归档状态原样还在（见 src/operations/remove/remove.ts）。
    */
   const deleteSessions = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

@@ -9,7 +9,7 @@
  * 自动推送）。为什么分开：配置一年改两次，操作用天天用——挤在一页里时，每次同步都得先翻过十来个字段
  * 的配置卡，改配置又得先滚到底。官方的 `dsh-context` 也是这么分的（设置里只有偏好项，数据在侧栏那一页）。
  *
- * 页面主体在 [ManagerPanel.tsx](./shell/ManagerPanel.tsx)（页面就是会话列表，导出 / 导入、同步、备份与回滚
+ * 页面主体在 [ManagerPanel.tsx](./shell/ManagerPanel.tsx)（页面就是会话列表，导出 / 导入、同步、恢复
  * 各是一处入口 + 一个宽弹窗），侧栏那一版外面多一层 [SessionManagerPage.tsx](./shell/SessionManagerPage.tsx)
  * （主栏要自己带滚动视口），文案在 [locales.ts](./shared/i18n/locales.ts)，端点调用在 [api.ts](./api.ts)，
  * 样式在 [styles.ts](./styles.ts)——这里只做组装。

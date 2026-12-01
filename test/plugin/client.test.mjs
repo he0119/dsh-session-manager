@@ -1231,7 +1231,7 @@ test('客户端产物：点哪个入口就开哪一面，列表一直挂在后�
   }
 })
 
-test('客户端产物：备份清单只在「备份与回滚」那一面里，动作页上没有它', { skip }, () => {
+test('客户端产物：备份清单只在「恢复」那一面里，动作页上没有它', { skip }, () => {
   // 这张清单里躺的不只是迁移留下的备份：删除与同步覆盖本机那份也各留一份（`kind` 三种）。它原先挂在
   // 「迁移」卡片下面时，界面得在三处替它引路（删除成功的横幅、同步的结果与进度说明、说明页的 FAQ）。
   const state = {
@@ -1249,19 +1249,23 @@ test('客户端产物：备份清单只在「备份与回滚」那一面里，�
   const backup = pageText('backup')
   for (const key of ['backup.title', 'backup.hint', 'backup.empty']) {
     assert.ok(!sessions.includes(key), `列表上没有备份清单的那部分（${key}）`)
-    assert.ok(backup.includes(key), `「备份与回滚」那一面里要有清单的那部分（${key}）`)
+    assert.ok(backup.includes(key), `「恢复」那一面里要有清单的那部分（${key}）`)
   }
-  // 列表与同步那几处的成功文案都指向「备份与回滚」，不再指向「迁移」页的某张卡、也不再指向一个
+  // 列表与同步那几处的成功文案都指向「恢复」，不再指向「迁移」页的某张卡、也不再指向一个
   // 已经不存在的「备份」页：那句话只在弹窗或流式进度里出现，渲染路径上取不到，所以按字典的值核。
   const { zh } = mount().dictionaries[0].dicts
+  // 入口这一面叫「恢复」，不叫「备份」：那一面是"把动过的东西还原回去"那扇门，写「备份」读起来像
+  // "要备份了"。这条钉的是**产品用语**（不是译文对不对），所以只能核字典里那个值。
+  assert.equal(zh['backup.entryShort'], '恢复', '页头入口叫「恢复」')
+  assert.equal(zh['backup.title'], '恢复', '那一面的标题也叫「恢复」')
   for (const key of ['manage.delete.backupTo', 'sync.progress.note', 'sync.appliedRestoreHint', 'help.faq.backupA']) {
-    assert.ok(zh[key].includes('「备份与回滚」'), `${key} 要把人指到「备份与回滚」`)
+    assert.ok(zh[key].includes('「恢复」'), `${key} 要把人指到「恢复」`)
     assert.ok(!zh[key].includes('迁移」页'), `${key} 不该再指「迁移」页`)
     assert.ok(!zh[key].includes('「备份」页'), `${key} 不该再指已经不存在的「备份」页`)
   }
   assert.ok(
-    zh['sync.progress.note'].includes('「备份与回滚」'),
-    '同步的进度说明里那句"去哪恢复"要指到「备份与回滚」',
+    zh['sync.progress.note'].includes('「恢复」'),
+    '同步的进度说明里那句"去哪恢复"要指到「恢复」',
   )
 })
 

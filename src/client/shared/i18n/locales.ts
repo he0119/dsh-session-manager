@@ -14,7 +14,7 @@
  *
  * 键名点分，前缀就是它属于哪一块：`page.*` 外壳、`list.*` 会话列表、`transfer.*` 传输、
  * `migrate.*` 迁移、`manage.*` 逐条管理、`help.*` 说明、`sync.*` 同步、`dirPicker.*` 目录
- * 浏览、`backup.*` 备份与回滚；`table.*` / `cwd.*` / `tag.*` / `effect.*` / `verify.*` /
+ * 浏览、`backup.*` 备份清单与回滚 / 恢复；`table.*` / `cwd.*` / `tag.*` / `effect.*` / `verify.*` /
  * `error.*` 是跨页共用的那几类。取消 / 关闭 / 保存三个词**不自己写**：宿主 `common` 命名空间
  * 里有，本命名空间缺席时查找链会落到它（见 [REUSED_COMMON](#reused_common)）。
  *
@@ -54,7 +54,7 @@ export const zh = {
   'place.export': '导出',
   'place.import': '导入',
   'place.sync': '同步',
-  'place.backup': '备份与回滚',
+  'place.backup': '恢复',
   'page.count.sessions': '{count} 个会话',
   'page.count.workspaces': '{count} 个工作区',
   // 右下角那枚版本徽标的悬浮提示。徽标本体（`v0.3.1 · 3c9f1ab`）是标识符，不进字典。
@@ -171,11 +171,11 @@ export const zh = {
     '（已归档的取消归档、空白的删掉、子智能体连着它的父会话一起迁），或者改勾父会话。',
   'migrate.action': '迁移',
   'migrate.acknowledge':
-    '迁移会改写这些会话记录的工作目录，写入磁盘之后要回退只能走「备份与回滚」。',
+    '迁移会改写这些会话记录的工作目录，写入磁盘之后要回退只能走「恢复」。',
   'migrate.dialogTitle': '将要迁移',
   'migrate.apply': '确认迁移',
   'migrate.running': '迁移中…',
-  'migrate.progress.note': '这一步会写入磁盘；中断会在库里留下中间状态，之后可以在「备份与回滚」里回退。',
+  'migrate.progress.note': '这一步会写入磁盘；中断会在库里留下中间状态，之后可以在「恢复」里回退。',
   'migrate.summary': '将迁移 {sessions} 条会话（{files} 个日志，{bytes}）',
   'migrate.blocked': '这次不会搬任何会话：先解决下面的问题，再按「确认迁移」。',
   'migrate.family':
@@ -216,13 +216,13 @@ export const zh = {
   'effect.plannedRestart': '应用后需重启 DSH 才生效。',
   'problems.title': '问题',
 
-  // ---- 备份与回滚 ----
-  'backup.title': '备份与回滚',
+  // ---- 恢复 ----
+  'backup.title': '恢复',
   // 状态栏那枚入口带份数时说的那句（0 份时只写名字，见 ManagerPanel）。
   'backup.entryShort': '恢复',
-  'backup.entryTip': '备份与回滚：现在有 {count} 份备份，回滚或恢复都在这一面里选。',
-  'backup.entryTipEmpty': '备份与回滚：还没有备份，这一面会把写过的操作留下的备份列出来。',
-  // 删除 / 迁移之后提示里那枚「撤销」：它开的是备份与回滚那面，并且直接摆出这份备份的回滚确认。
+  'backup.entryTip': '现在有 {count} 份备份，点开可以回滚或恢复。',
+  'backup.entryTipEmpty': '还没有备份，点开看看这一面里有什么。',
+  // 删除 / 迁移之后提示里那枚「撤销」：它开的是恢复那面，并且直接摆出这份备份的回滚确认。
   'undo.action': '撤销',
   'undo.tip': '把这次动过的会话搬回去：打开这份备份的回滚确认',
   'backup.hint': '迁移、导入应用、删除都会先留一份字节级备份，「回滚」与「恢复」把它还原回去。',
@@ -345,8 +345,8 @@ export const zh = {
   'manage.delete.dialogTitle': '将要删除',
   'manage.delete.apply': '确认删除',
   'manage.delete.running': '删除中…',
-  'manage.delete.progress.note': '删除先备份再删；中断的话这份备份就在「备份与回滚」里，恢复即可。',
-  'manage.delete.backupTo': '先备份再删，删错了在「备份与回滚」里恢复。',
+  'manage.delete.progress.note': '删除先备份再删；中断的话这份备份就在「恢复」里，点一下就能还原。',
+  'manage.delete.backupTo': '先备份再删，删错了在「恢复」里找回来。',
   'manage.delete.remote': '同时删除远端',
   'manage.delete.remoteHint':
     '远端这一格一起删掉，别的机器上的副本会在它下次同步时跟着删。远端没有备份。',
@@ -383,7 +383,7 @@ export const zh = {
   'run.problemsTitle': '没做到 {count} 条',
   'run.error': '没做成：{reason}',
   'manage.delete.acknowledge':
-    '删掉之后这些会话的日志就没了；需要时去「备份与回滚」恢复。',
+    '删掉之后这些会话的日志就没了；需要时去「恢复」里找回来。',
   'manage.delete.hint':
     '删除前会备份。活动中的会话无法删除，详见「说明」。',
   'manage.delete.via': '随父删',
@@ -445,7 +445,7 @@ export const zh = {
   'help.entry.export': '勾选会话后，点列表底部的「导出」下载 .dshsess 包。父会话会带上它的子智能体会话。',
   'help.entry.import': '点页头的「导入」，或把 .dshsess 包拖进页面。选择目标目录并预览，确认后写入。',
   'help.entry.sync': '页头那枚同步状态打开：在几台机器之间同步会话（WebDAV），先给一份只读计划，确认才真的拉取与推送。远端地址、机器名与路径映射在插件设置里改，改完不用重启。会话日志引用的附件对象走远端一个共享目录，字节相同的只传一次：本机缺的取回、远端缺的补上，两边都没有的只报一句（它在计划里不出现）。',
-  'help.entry.backup': '底部状态栏那枚「备份与回滚」打开：几个会写入磁盘的操作共同的后悔面，迁移、删除、同步覆盖本机那份之前都会先留一份字节级备份。「回滚」把迁移搬走的那份搬回来（连工作区注册表一起还原），「恢复」只把备份里那份搬回去，注册表不动。',
+  'help.entry.backup': '页头那枚「恢复」打开：几个会写入磁盘的操作共同的后悔面，迁移、删除、同步覆盖本机那份之前都会先留一份字节级备份。「回滚」把迁移搬走的那份搬回来（连工作区注册表一起还原），「恢复」只把备份里那份搬回去，注册表不动。',
   'help.where.title': '数据从哪来',
   'help.where.library': '会话库',
   'help.where.libraryText': '每个目录就是一条会话；名称、大小和是否显示都从这里的日志读出来。',
@@ -465,7 +465,7 @@ export const zh = {
   'help.faq.liveQ': '「活动中」这条会话怎么关掉？',
   'help.faq.liveA': 'Web 端没有「关闭某条会话」：宿主把用过（点开过、跑过轮次）的会话取成内存里活着的实例，之后不再主动放掉。让它放手的办法是重启 DSH——正在跑的轮次先停掉再重启；重启后别先点开目标会话，直接删或迁。你当前正在用的那条重启后又会是「活动中」。脚本化的 ACP 客户端另有 session/close，可以单条关闭。',
   'help.faq.backupQ': '备份放在哪？「回滚」和「恢复」差在哪？',
-  'help.faq.backupA': '迁移、导入和删除之前都会先备份，清单在「备份与回滚」里。「回滚」把会话目录、日志和工作区注册表一起还原；「恢复」只把删掉的会话目录搬回来——删除本来就没碰过注册表。',
+  'help.faq.backupA': '迁移、导入和删除之前都会先备份，清单在「恢复」里。「回滚」把会话目录、日志和工作区注册表一起还原；「恢复」只把删掉的会话目录搬回来——删除本来就没碰过注册表。',
   'help.faq.familyQ': '删掉或迁走一条会话，它的子智能体怎么办？',
   'help.faq.familyA': '子智能体跟着父会话走：删父会话、迁父会话都会带上它，确认弹窗里逐条列出，一次备份就装下整族。也可以只删子智能体，但父会话下面那一行从此点不开。',
   'help.faq.exportQ': '导出包里有什么？',
@@ -543,7 +543,7 @@ export const zh = {
   'sync.background.donePlain': '后台同步结束。',
   'sync.background.failed': '后台同步没成：{reason}',
   'sync.background.open': '查看',
-  'sync.progress.note': '中断了再点一次会接着补齐；覆盖本机那份之前会先备份，可在「备份与回滚」里恢复。',
+  'sync.progress.note': '中断了再点一次会接着补齐；覆盖本机那份之前会先备份，可在「恢复」里找回来。',
   'sync.applyAction': '确认同步',
   'sync.back': '返回',
   // 计划那一段分三层：结论（一句、加粗）/ 数字（脚注）/ 明细（表）。数字不再挤进结论那句。
@@ -568,7 +568,7 @@ export const zh = {
   'sync.tidy.onlyOwnCell': '只删本机这一格里多余的包；不动本机任何会话，也不拉取、不推送。',
   'sync.tidy.done': '删掉 {count} 个多余的包（约 {size}）。',
   'sync.appliedTidy': '整理远端 {count} 个包',
-  'sync.appliedRestoreHint': '旧的那份在「备份与回滚」里。',
+  'sync.appliedRestoreHint': '旧的那份在「恢复」里。',
   'sync.appliedReplaced': '覆盖本机 {count} 条',
   'sync.appliedAttachmentsIn': '取回附件 {written} 个',
   'sync.appliedAttachmentsOut': '上传附件 {uploaded} 个',
@@ -806,7 +806,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'place.export': 'Export',
   'place.import': 'Import',
   'place.sync': 'Sync',
-  'place.backup': 'Backups & rollback',
+  'place.backup': 'Restore',
   'page.count.sessions': '{count} sessions',
   'page.count.workspaces': '{count} workspaces',
   'page.version.tip': 'Plugin version {version}',
@@ -919,11 +919,11 @@ export const en: LocaleDictOf<typeof NS> = {
     'handle them in the list first (unarchive, delete, or migrate a subagent with its parent), or tick the parent session.',
   'migrate.action': 'Migrate',
   'migrate.acknowledge':
-    'Migration rewrites the working directory recorded in these sessions; once written, undoing it means Backups & rollback.',
+    'Migration rewrites the working directory recorded in these sessions; once written, undoing it means going to Restore.',
   'migrate.dialogTitle': 'About to migrate',
   'migrate.apply': 'Migrate now',
   'migrate.running': 'Migrating…',
-  'migrate.progress.note': 'This step writes to disk; if it is interrupted the library is left half-done, and you can roll back from Backups & rollback afterwards.',
+  'migrate.progress.note': 'This step writes to disk; if it is interrupted the library is left half-done, and you can roll back from Restore afterwards.',
   'migrate.summary': '{sessions} sessions to migrate ({files} logs, {bytes})',
   'migrate.blocked': 'Nothing will move this time: clear the problems below, then press Migrate now.',
   'migrate.family':
@@ -962,7 +962,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'effect.plannedRestart': 'A DSH restart will be needed before this takes effect.',
   'problems.title': 'Problems',
 
-  'backup.title': 'Backups & rollback',
+  'backup.title': 'Restore',
   'backup.entryShort': 'Restore',
   'backup.entryTip': 'Backups: {count} so far — roll one back or restore from it here.',
   'backup.entryTipEmpty': 'Backups: none yet. This is where the backups written by past operations show up.',
@@ -1087,8 +1087,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'manage.delete.dialogTitle': 'About to delete',
   'manage.delete.apply': 'Delete now',
   'manage.delete.running': 'Deleting…',
-  'manage.delete.progress.note': 'Delete backs up first and only then removes; if it stops, restore that backup from Backups & rollback.',
-  'manage.delete.backupTo': 'Backed up before deleting; restore it from Backups & rollback.',
+  'manage.delete.progress.note': 'Delete backs up first and only then removes; if it stops, open Restore and bring that backup back.',
+  'manage.delete.backupTo': 'Backed up before deleting; find it again under Restore.',
   'manage.delete.remote': 'Delete from the remote too',
   'manage.delete.remoteHint':
     'Also deletes this machine\'s remote bundle; copies on other machines go when those machines next sync. The remote copy has no backup.',
@@ -1124,7 +1124,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'run.problemsTitle': '{count} could not be done',
   'run.error': 'Did not finish: {reason}',
   'manage.delete.acknowledge':
-    'The session logs are gone after this; restore them from Backups & rollback if needed.',
+    'The session logs are gone after this; bring them back under Restore if needed.',
   'manage.delete.hint': 'Sessions are backed up before deletion. Live sessions cannot be deleted. See Help.',
   'manage.delete.via': 'with parent',
   'manage.delete.viaTip':
@@ -1184,7 +1184,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'help.entry.export': 'Select sessions and click Export below the list to download a .dshsess bundle. Exporting a parent includes its subagent sessions.',
   'help.entry.import': 'Click Import in the header or drop a .dshsess bundle onto the page. Choose a target directory, preview the plan, then confirm.',
   'help.entry.sync': 'Opened from the sync state in the header: syncs sessions between machines over WebDAV and first shows a read-only plan, pulling and pushing only once you confirm. The remote address, machine names and path mappings are set in the plugin settings, with no restart. Attachment objects referenced by session logs travel through one shared remote folder, and identical bytes are uploaded once: missing ones are fetched, ones the remote lacks are uploaded, and ones nobody has are reported in one line (they never show up in the plan).',
-  'help.entry.backup': 'Opened from Backups & rollback in the status bar: the undo surface shared by the operations that write, where every migration, delete and overwrite of this machine’s copy leaves a byte-level backup first. Roll back brings back what a migration moved (the workspace registry included); Restore only moves the backed-up copy back and leaves the registry alone.',
+  'help.entry.backup': 'Opened from Restore in the page header: the undo surface shared by the operations that write, where every migration, delete and overwrite of this machine’s copy leaves a byte-level backup first. Roll back brings back what a migration moved (the workspace registry included); Restore only moves the backed-up copy back and leaves the registry alone.',
   'help.where.title': 'Where the data comes from',
   'help.where.library': 'Session library',
   'help.where.libraryText': 'Each directory is one session; names, sizes and visibility are read from the logs here.',
@@ -1204,7 +1204,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'help.faq.liveQ': 'How do I close a session tagged “active”?',
   'help.faq.liveA': 'The Web side has no “close this session” action: once a session has been used (opened, or run a turn), the host keeps it in memory as a live instance and never lets go on its own. What makes it let go is restarting DSH — stop a running turn first; after the restart, delete or migrate it without opening it. The session you are using right now is “active” again, which is expected. Scripted ACP clients have a separate session/close to shut one session down.',
   'help.faq.backupQ': 'Where do backups go, and how do Roll back and Restore differ?',
-  'help.faq.backupA': 'Every migration, import and delete backs up first; the list is in Backups & rollback. Roll back restores the session directories, the logs and the workspace registry together; Restore only moves the deleted session directories back — deleting never touched the registry.',
+  'help.faq.backupA': 'Every migration, import and delete backs up first; the list is in Restore. Roll back restores the session directories, the logs and the workspace registry together; Restore only moves the deleted session directories back — deleting never touched the registry.',
   'help.faq.familyQ': 'What happens to a session’s subagents when I delete or migrate it?',
   'help.faq.familyA': 'Subagents follow their parent: deleting or migrating a parent takes them along, listed row by row in the confirm dialog, and one backup holds the whole family. Deleting a subagent alone is allowed, but that line under its parent will never open again.',
   'help.faq.exportQ': 'What is inside an export bundle?',
@@ -1272,7 +1272,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'sync.background.donePlain': 'Background sync finished.',
   'sync.background.failed': 'Background sync failed: {reason}',
   'sync.background.open': 'View',
-  'sync.progress.note': 'If it stops, sync again to carry on; anything being replaced is backed up first (restore it from Backups & rollback).',
+  'sync.progress.note': 'If it stops, sync again to carry on; anything being replaced is backed up first (bring it back under Restore).',
   'sync.applyAction': 'Sync now',
   'sync.back': 'Back',
   'sync.planWork': 'Pull {pull}, push {push}',
@@ -1296,7 +1296,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'sync.tidy.onlyOwnCell': 'Only removes redundant bundles from this machine’s cell; no session is touched and nothing is pulled or pushed.',
   'sync.tidy.done': 'Deleted {count} redundant bundles (~{size}).',
   'sync.appliedTidy': 'tidied {count} remote bundles',
-  'sync.appliedRestoreHint': 'The old copies are in Backups & rollback.',
+  'sync.appliedRestoreHint': 'The old copies are in Restore.',
   'sync.appliedReplaced': 'replaced {count} local copies',
   'sync.appliedAttachmentsIn': 'fetched {written} attachment objects',
   'sync.appliedAttachmentsOut': 'uploaded {uploaded} attachment objects',

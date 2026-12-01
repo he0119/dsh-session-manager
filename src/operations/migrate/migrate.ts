@@ -183,7 +183,7 @@ export interface RollbackOutcome extends RollbackResult {
   effect?: EffectOutcome
 }
 
-/** 备份清单里的一条（界面的"备份与回滚"列表用）。 */
+/** 备份清单里的一条（界面的"恢复"列表用）。 */
 export interface BackupSummary {
   dir: string
   createdAt: string

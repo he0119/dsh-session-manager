@@ -116,7 +116,7 @@ export const CSS = `
 .dsm-bulkMenu { position-area: block-start span-inline-start; }
 .dsm-actionMenuItems { display: grid; gap: 6px; padding: 8px; }
 .dsm-spacer { flex: 1 1 auto; }
-/* 底部状态栏：库在哪、多少条、备份与回滚在哪儿、哪个构建。整页只此一行，不随弹窗开关。 */
+/* 底部状态栏：库在哪、多少条、哪个构建。整页只此一行，不随弹窗开关。 */
 .dsm-statusBar {
   flex: none;
   display: flex;
@@ -130,7 +130,7 @@ export const CSS = `
   line-height: 18px;
 }
 .dsm-statusLib { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 状态栏里那枚入口（备份与回滚）：官方 Button 的外观，这里只让它不参与收缩。 */
+/* 状态栏里那几枚入口：官方 Button 的外观，这里只让它们不参与收缩。 */
 .dsm-statusAction { flex: none; }
 /*
  * 状态栏里那一格「同步中 · 3/7 条会话」：它是文字 + 手型，与旁边两枚描边按钮**不是一个样**——它说的是"这一阵的
@@ -1156,7 +1156,7 @@ export const CSS = `
 /* 说明弹窗比一般确认弹窗宽一档：四节词条，640 里「哪里做什么」会挤成很窄的两列。 */
 .dsm-dialog.dsm-helpDialog { width: min(760px, 100%); }
 /*
- * 做事的那三个弹窗（导出 / 导入、同步、备份与回滚）再宽一档：1080 是它们原来在页面上的可读宽度
+ * 做事的那三个弹窗（导出 / 导入、同步、恢复）再宽一档：1080 是它们原来在页面上的可读宽度
  * （见「非会话那三件限在可读宽度」那篇的由来），搬进弹窗之后清单与表单一个字都不用重排；再窄下去，
  * 传输那两栏与同步的计划表都要折行。窄窗口靠 min(1080px, 100%) 自己收。
  *
