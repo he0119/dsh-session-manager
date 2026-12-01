@@ -656,6 +656,7 @@ export const CSS = `
   gap: 10px;
   flex: none;
   width: 208px;
+  padding-inline-end: 16px;
   min-height: 0;
   overflow: hidden;
 }
@@ -1618,7 +1619,11 @@ export const CSS = `
     width: 100%;
     margin-block-end: 0;
   }
-  .dsm-tree { width: 100%; }
+  .dsm-tree {
+    width: 100%;
+    padding-inline-end: 0;
+    padding-block-end: 16px;
+  }
 }
 @container (max-width: 1180px) {
   .dsm-inspector {

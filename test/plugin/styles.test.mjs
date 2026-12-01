@@ -522,6 +522,8 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
 test('项目列表收起时让出空间，详情和批量栏随状态出现', () => {
   assert.match(ruleBody('.dsm-manageList > .dsm-listFill'), /border:\s*0;/, '会话表格没有外框')
   assert.match(ruleBody('.dsm-treePane::after'), /border-inline-end:\s*1px solid/, '宽屏时两份列表以竖线分隔')
+  assert.match(ruleBody('.dsm-tree'), /padding-inline-end:\s*16px/, '宽屏时搜索框与竖线之间留空')
+  assert.match(css, /\.dsm-tree\s*\{[^}]*padding-inline-end:\s*0;[^}]*padding-block-end:\s*16px/, '窄屏时把间距移到横线一侧')
   assert.match(css, /\.dsm-treePane::after\s*\{[^}]*border-inline-end:\s*0;[^}]*border-block-end:\s*1px solid/, '窄屏时改为横线')
   assert.match(ruleBody('.dsm-treePane'), /overflow:\s*clip/, '分割线随项目栏一起裁掉')
   assert.match(ruleBody('.dsm-treePane'), /transition:\s*width [^;]*margin-inline-end/, '宽屏同时过渡列宽与间距')
