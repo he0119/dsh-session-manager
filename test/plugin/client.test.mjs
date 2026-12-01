@@ -77,7 +77,7 @@ const REUSED_COMMON = ['cancel', 'close', 'loading', 'save']
  * 与 null 不能混，所以单开一个种子而不是挤进 `nulls`）。它是渲染顺序里**第一个** `useState(undefined)`
  * 的状态（外壳的钩子先于任何分页跑；设置表单里那几个 undefined 状态都在后面）。
  */
-function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arrays = [], strings = [], nulls = [], meta = undefined, sets = []) {
+function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arrays = [], strings = [], nulls = [], meta = undefined, sets = [], projectList = undefined) {
   let seededPanel = false
   // useState 的调用序号（同一次渲染里的先后）：`sets` 记下"第几个状态位被 set 成了什么"，
   // 于是用例能核"这个位先收到进度、后来又清回 null"这种成对的事。
@@ -161,6 +161,12 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
       // "一条都没勾所以禁用"这条分支，断言等于没测到宿主能力那件事（见下面那个用例的注释）。
       if (arraySeeds.length > 0 && Array.isArray(value) && value.length === 0) {
         return [arraySeeds.shift(), set]
+      }
+      if (projectList !== undefined && owner === 'ManagePanel' && mine === projectList.slot) {
+        return [projectList.open, set]
+      }
+      if (projectList?.path !== undefined && owner === 'ManagerPanel' && value?.path === null) {
+        return [{ path: projectList.path }, set]
       }
       if (stringSeeds.length > 0 && value === '') {
         return [stringSeeds.shift(), set]
@@ -462,7 +468,7 @@ function fakeDocument(nodes) {
 }
 
 /** 按模块加载器的契约执行产物，返回工厂与其 id。 */
-function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = {}) {
+function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch, projectList } = {}) {
   let entry = null
   const nodes = []
   const sandbox = {
@@ -482,7 +488,7 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
   assert.ok(entry !== null, '产物必须以 window.__ModuleLoader__.load({ id, factory }) 报名')
   const recorded = []
   const sets = []
-  const react = fakeReact(recorded, firstNull, panel, arrays, strings, nulls, meta, sets)
+  const react = fakeReact(recorded, firstNull, panel, arrays, strings, nulls, meta, sets, projectList)
   const mod = entry.factory((specifier) => {
     if (specifier === 'react') return react
     if (specifier === 'react/jsx-runtime') {
@@ -543,6 +549,7 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch } = 
         MenuSurface: (props) => react.createElement('div', props, props.children),
         Pill: (props) => react.createElement('span', {}, props.children),
         IconSlidersTwoOutlineRegular: () => null,
+        IconPanelLeftOutlineRegular: () => null,
         /*
          * `Checkbox` 的假对象：真的那个是 `<label>` 包 `<input type=checkbox>` 与可见 label。用例核的是
          * 勾选态、禁用态与无障碍名字（`label` 传空串时名字由外面的行 label 兜底）。
@@ -668,8 +675,8 @@ test('客户端产物：导出面符合客户端插件契约', { skip }, () => {
 })
 
 /** 跑一次 apply，收下所有注册面（后面几个用例共用）。 */
-function mount({ translate, state, meta, panel, arrays, strings, nulls, configForms, credentials, pluginNavigation, fetch } = {}) {
-  const { mod, nodes, recorded, sets } = loadBundle({ firstNull: state, panel, arrays, strings, nulls, meta, fetch })
+function mount({ translate, state, meta, panel, arrays, strings, nulls, configForms, credentials, pluginNavigation, fetch, projectList } = {}) {
+  const { mod, nodes, recorded, sets } = loadBundle({ firstNull: state, panel, arrays, strings, nulls, meta, fetch, projectList })
   const registrations = []
   const dictionaries = []
   const effects = []
@@ -1309,9 +1316,7 @@ function primaryPlacements(node, inside = 'root', out = []) {
  * 要先认组件那一层再下穿。假原语把变体写在渲染出来的 `data-variant` 上（缺省就是 `ghost`），所以认的
  * 是那个属性——**没写 `variant` 的按钮也算进来**，它们正是要抓的"裸着"那一类。
  *
- * `where` 是收集面：`any`（这一页里的每一枚官方 `Button`）或 `cardActions`（卡片底部那条动作行）。
- * 后者要求这一枚落在一张 `.dsm-card` 里的 `.dsm-controls` 里、而且不在 `.dsm-field` 里——
- * `.dsm-controls` 这个布局钩子字段控件也在用（手输路径那一行），那条行装的是工具，不是卡片的动作。
+ * `where` 为 `any` 时检查页面上的按钮，为 `bulkActions` 时只检查会话列表底部的批量操作。
  */
 function variantsOf(node, where, path = [], out = []) {
   if (Array.isArray(node)) {
@@ -1323,10 +1328,12 @@ function variantsOf(node, where, path = [], out = []) {
   const next = [...path, ...classes]
   if (isComponentType(node.type)) return variantsOf(renderType(node.type, node.props), where, path, out)
   if (node.type === 'button' && node.props?.['data-variant'] !== undefined) {
+    // 项目列表开关沿用官方代码评审页的透明图标按钮。
+    if (classes.includes('dsm-treeToggle')) return out
     const hit =
       where === 'any'
         ? true
-        : next.includes('dsm-card') && next.includes('dsm-controls') && !next.includes('dsm-field')
+        : next.includes('dsm-bulkActions')
     if (hit) out.push(String(node.props['data-variant']))
   }
   return variantsOf(node.props?.children, where, next, out)
@@ -1361,15 +1368,13 @@ test('客户端产物：卡片级的主动作长在卡片底部的动作行里�
   }
 })
 
-test('客户端产物：页面上凡是官方 Button 都带边框，没有裸着的（缺省 ghost）', { skip }, () => {
+test('客户端产物：除项目列表开关外，官方 Button 不用缺省 ghost', { skip }, () => {
   // 现象：动作行与卡头 / 工具行里并排的按钮全走官方 `Button` 的**缺省**变体 `ghost`——无边框无底色，
   // 真实 dev GUI 里量到 `border-width: 0px`，鼠标放上去才认得出来是按钮（禁用态还叠加 `opacity: 0.4`，
   // 更像一段灰字）；旁边内建设置页那枚只读的「打开配置文件」反倒是带边框的 `outline`（量到
   // `border: rgba(0, 0, 0, 0.12) 1px`）。
   //
-  // 标准：这一页凡是用官方 `Button` 的地方都给边框——主动作 `primary`、其余 `outline`。唯一一枚
-  // **手写**的文字按钮在例外面：每行标题那一格（`.dsm-rowOpen`）——它是整行的主动作，外观必须跟
-  // 旁边那段字一样，所以颜色、字号、盒子都归本页 CSS 管。
+  // 主动作使用 primary，其余动作按钮使用 outline。项目列表开关的外观另由项目栏用例检查。
   const state = {
     sessionsRoot: '/home/u/.dsh/sessions',
     registryPath: '/home/u/.dsh/registry.json',
@@ -1389,15 +1394,9 @@ test('客户端产物：页面上凡是官方 Button 都带边框，没有裸着
       `${panel} 页还有裸着的按钮（缺省 ghost）：${all.join(', ')}`,
     )
   }
-  // 卡片底部那条动作行不能是空的：动作要有地方站（位置那条判据在 primaryPlacements 那个用例里）。
-  // 备份页不在此列：它的动作长在**每一行**上，示例数据里没有备份条目，那条行根本不会渲染。
-  // 只有「会话」页还有卡片壳；导入与同步那两面都是"弹窗即容器"（卡片会在对话框里再画一圈边框），
-  // 它们的动作行归上面 `primaryPlacements` 那条钉。
-  for (const panel of ['manage']) {
-    const mounted = mount({ state, panel })
-    const tree = mounted.registrations[0].component(mounted.registrations[0].registration.inject())
-    assert.ok(variantsOf(tree, 'cardActions').length > 0, `${panel} 页卡片动作行里应当有按钮`)
-  }
+  const mounted = mount({ state, panel: 'manage' })
+  const tree = mounted.registrations[0].component(mounted.registrations[0].registration.inject())
+  assert.ok(variantsOf(tree, 'bulkActions').length > 0, '会话列表底部有批量操作按钮')
 })
 
 test('客户端产物：页头直接显示同步、导入、备份、刷新、设置和说明', { skip }, () => {
@@ -3227,21 +3226,41 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.ok(text.includes('工作区甲'), '在册项目那一格写工作区标题')
   assert.ok(text.includes('/home/u/dev/beta'), '没登记的目录那一格写路径')
   assert.ok(text.includes('list.shown:{"shown":2,"total":4}'), '筛过之后报"显示 2 / 4 条"')
-  // 卡头这枚开关只在窄屏出现（CSS 藏起来），它是项目栏收成浮层之后唯一的入口
+  // 这枚按钮一直在会话列表工具栏上，控制项目栏占不占位置。
   const toggle = recorded.find((node) => String(node.props?.className) === 'dsm-treeToggle')
-  assert.ok(toggle, '卡头有项目栏的窄屏开关')
-  assert.equal(toggle.props.popoverTarget, tree.props.id, '按钮控制项目菜单')
-  assert.equal(tree.props.popover, 'auto', '原生浮层默认关闭，支持退出键')
-  assert.ok(elementsOf(tree).some((node) => node.props?.placeholder === 'list.project.search'), '项目菜单可搜索')
+  assert.ok(toggle, '卡头有项目列表的开关')
+  const toggleButton = recorded.find((node) => node.type === 'button' && node.props?.className === 'dsm-treeToggle')
+  assert.equal(toggleButton?.props['data-variant'], 'ghost', '默认透明底色与官方隐藏列表按钮一致')
+  const pane = recorded.find((node) => node.props?.className === 'dsm-treePane')
+  assert.equal(pane.props['data-collapsed'], false, '默认展开项目栏')
+  assert.equal(pane.props.inert, false)
+  assert.equal(toggle.props['aria-expanded'], true)
+  assert.equal(toggle.props['aria-label'], 'list.tree.close')
+  assert.ok(elementsOf(tree).some((node) => node.props?.placeholder === 'list.project.search'), '项目列表可搜索')
   assert.equal(toggle.props['aria-controls'], 'dsm-tree', '开关点名它展开的是哪一栏')
+  sets.length = 0
+  toggle.props.onClick()
+  assert.equal(sets.length, 1, '收起时只改显示状态')
+  assert.equal(sets[0].value, false)
+  const collapsed = mount({ state, panel: 'manage', arrays: [[], ['blank']], projectList: { open: false, slot: sets[0].slot, path: '/home/u/dev/alpha' } })
+  strings(collapsed.registrations[0].component(collapsed.registrations[0].registration.inject()))
+  const closedPane = collapsed.recorded.find((node) => node.props?.className === 'dsm-treePane')
+  const hiddenTree = collapsed.recorded.find((node) => node.props?.id === 'dsm-tree')
+  const reopen = collapsed.recorded.find((node) => node.props?.className === 'dsm-treeToggle')
+  assert.equal(closedPane.props['data-collapsed'], true)
+  assert.equal(closedPane.props.inert, true, '收起后不能聚焦项目栏里的控件')
+  assert.ok(hiddenTree, '项目列表留在页面上，允许播放收起动画')
+  assert.equal(hiddenTree.props.hidden, undefined)
+  assert.equal(reopen.props['aria-expanded'], false)
+  assert.equal(reopen.props['aria-label'], 'list.tree.open · 工作区甲')
+  assert.ok(strings(reopen).includes('工作区甲'), '收起时仍显示当前项目名称')
+  assert.deepEqual(namedElements(collapsed.recorded, 'SessionRow').map((node) => node.props.session.id), ['a-2'], '收起时继续按当前项目和类别筛选')
+  collapsed.sets.length = 0
+  reopen.props.onClick()
+  assert.deepEqual(collapsed.sets.map(({ value }) => value), [true], '重新打开也只改显示状态')
 
   /*
-   * 浮层外面那层空白：窄屏有浮层打开时（左栏的项目与筛选 / 右侧的详情），点它就收起，不必先找到
-   * 那一层里那枚「关闭」。
-   *
-   * 它一直挂在页面上（显不显示由 CSS 读浮层自己的状态，见 test/plugin/styles.test.mjs），这里核的是位置与
-   * 那一下点击：它挂在**主栏**里、不占工作台那一层——左栏在 960–1180 那一档还是常驻的一列，
-   * 挂在工作台上就会把左栏一起盖住。
+   * 窄屏的详情与遮罩一起挂在主栏内，让项目列表仍可操作。点遮罩关闭详情。
    */
   const scrim = recorded.find((node) =>
     String(node.props?.className ?? '').split(/\s+/).includes('dsm-scrim'),
@@ -3265,9 +3284,14 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.equal(
     kidsOf(workbench).indexOf(scrim),
     -1,
-    '不占工作台那一层：左栏在 960–1180 是常驻的一列，挂在那里会把左栏一起盖住',
+    '遮罩不盖住项目列表',
   )
   assert.ok(kidsOf(main).includes(scrim), '挂在主栏里（它铺的就是列表这块）')
+  assert.equal(tree.props.className, 'dsm-tree', '项目列表没有卡片外框')
+  assert.equal(kidsOf(main)[0].props.className, 'dsm-manageList', '会话列表没有卡片外框')
+  assert.equal(kidsOf(workbench)[0], pane, '项目列表的外层是主栏之前的独立一栏')
+  assert.equal(typeNameOf(kidsOf(pane)[0].type), 'SessionTree')
+  assert.equal(typeNameOf(kidsOf(main).at(-1).type), 'SessionInspector', '详情的定位范围也限在主栏')
 
   sets.length = 0
   scrim.props.onClick()
