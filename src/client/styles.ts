@@ -632,12 +632,21 @@ export const CSS = `
 .dsm-manageList > .dsm-listFill { border: 0; border-radius: 0; }
 /* 外层收窄时裁掉列表，内层保持列宽，项目名在动画中不用重新排版。 */
 .dsm-treePane {
+  position: relative;
   display: flex;
   flex: none;
   width: 208px;
   margin-inline-end: 16px;
   overflow: clip;
   transition: width 160ms ease-out, margin-inline-end 160ms ease-out;
+}
+.dsm-treePane::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  border-inline-end: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
+  pointer-events: none;
 }
 .dsm-treePane[data-collapsed='true'] { width: 0; margin-inline-end: 0; }
 .dsm-tree {
@@ -1597,6 +1606,12 @@ export const CSS = `
     margin-inline-end: 0;
     margin-block-end: 16px;
     transition: grid-template-rows 160ms ease-out, margin-block-end 160ms ease-out;
+  }
+  .dsm-treePane::after {
+    inset-block-start: auto;
+    inset-inline-start: 0;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
   }
   .dsm-treePane[data-collapsed='true'] {
     grid-template-rows: minmax(0, 0fr);
