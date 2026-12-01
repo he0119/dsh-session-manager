@@ -493,14 +493,20 @@ test('说明弹窗：760px，四节不再各套一圈卡片壳', () => {
 
 test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出现', () => {
   const panel = ruleBody('.dsm-inspector')
+  const content = ruleBody('.dsm-inspectorPanel')
   assert.match(panel, /width:\s*340px/, '右栏固定 340px，不跟着窗口拉长')
-  assert.match(panel, /box-sizing:\s*border-box/, '内边距要算在 340px 里')
+  assert.match(panel, /transition:\s*width [^;]*margin-inline-start/, '宽屏时详情宽度和间距一起过渡')
+  const closed = ruleBody(".dsm-inspector[data-empty='true']")
+  assert.match(closed, /width:\s*0;\s*margin-inline-start:\s*0/, '关闭时让出宽度和间距')
+  assert.doesNotMatch(closed, /display:\s*none/, '关闭时保留详情外层以播放动画')
+  assert.match(content, /box-sizing:\s*border-box/, '内边距要算在 340px 里')
+  assert.match(content, /border-inline-start:\s*1px solid/, '宽屏用细线分隔详情和列表')
+  assert.match(ruleBody('.dsm-inspectorName'), /-webkit-line-clamp:\s*2/, '长标题不会挤掉预览和操作')
   const at = css.indexOf('@container (max-width: 1180px)')
   assert.notEqual(at, -1, '窄屏分档读的是工作台自己的宽度（容器查询），不是窗口宽度')
   const narrow = css.slice(at)
   assert.match(narrow, /\.dsm-inspector\s*\{[^}]*position:\s*absolute/, '窄屏右栏从文档流里出来')
-  assert.match(narrow, /\.dsm-inspector\s*\{[^}]*visibility:\s*hidden/, '没选会话时整栏不可见')
-  assert.match(narrow, /\.dsm-inspector\s*\{[^}]*transform:\s*translateX\(100%\)/, '关着时挪到右边界之外')
+  assert.match(narrow, /\.dsm-inspector\[data-empty='true'\]\s*\{[^}]*visibility:\s*hidden[^}]*transform:\s*translateX\(100%\)/, '关闭时滑出右边界后隐藏')
   assert.match(
     narrow,
     /\.dsm-inspector\s*\{[^}]*transition:\s*transform 160ms/,
@@ -508,7 +514,7 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
   )
   assert.match(
     narrow,
-    /\.dsm-inspector\[data-empty='false'\]\s*\{[^}]*visibility:\s*visible/,
+    /\.dsm-inspector\[data-empty='false'\]\s*\{[^}]*transition-delay:\s*0s/,
     '选了会话才滑出来',
   )
   // 右栏正开着的那一行：左缘一条品牌色细线（与底色一起，知道右栏说的是哪一条）
@@ -533,7 +539,6 @@ test('项目列表收起时让出空间，详情和批量栏随状态出现', ()
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.dsm-treePane,[^}]*transition:\s*none/, '减少动态效果时立即切换')
   assert.match(ruleBody('.dsm-treeList'), /overflow:\s*auto/, '项目列表独立滚动')
   assert.match(css, /@container dsm-page \(max-width: 760px\)\s*\{\s*\.dsm-workbench\s*\{[^}]*flex-direction:\s*column/, '窄屏时把项目列表放到会话列表上方')
-  assert.match(ruleBody(".dsm-inspector[data-empty='true']"), /display:\s*none/, '未打开详情时让出列表空间')
   assert.match(ruleBody('.dsm-bulkActions[hidden]'), /display:\s*none/, '无选择时隐藏批量操作')
   assert.match(ruleBody('.dsm-scrim'), /position:\s*absolute/, '窄屏遮罩不挤压列表')
 })

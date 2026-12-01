@@ -614,7 +614,6 @@ export const CSS = `
 .dsm-workbenchMain {
   position: relative;
   display: flex;
-  gap: 16px;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -722,8 +721,20 @@ export const CSS = `
 }
 /* 详情打开后在宽屏占一列，窄屏覆盖列表。 */
 .dsm-inspector {
+  display: flex;
+  flex: none;
+  width: 340px;
+  min-height: 0;
+  margin-inline-start: 16px;
+  overflow: clip;
+  transition: width 160ms ease-out, margin-inline-start 160ms ease-out;
+}
+.dsm-inspector[data-empty='true'] { width: 0; margin-inline-start: 0; }
+.dsm-inspectorPanel {
   box-sizing: border-box;
   width: 340px;
+  border-inline-start: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
+  padding-inline-start: 16px;
   flex: none;
   min-height: 0;
   display: flex;
@@ -731,7 +742,6 @@ export const CSS = `
   gap: 10px;
   overflow: hidden;
 }
-.dsm-inspector[data-empty='true'] { display: none; }
 .dsm-inspectorEmpty {
   flex: 1;
   display: flex;
@@ -743,7 +753,19 @@ export const CSS = `
 }
 .dsm-inspectorEmptyTitle { margin: 0; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary, #1f2329); }
 .dsm-inspectorBody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
-.dsm-inspectorName { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.dsm-inspectorHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.dsm-inspectorHeader > button { flex: none; }
+.dsm-inspectorName {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .dsm-inspectorTags { display: flex; flex-wrap: wrap; gap: 6px; }
 /*
  * 开头两轮：一段只读的摘要，不是时间线。每轮一行轮次标签，加「你 / 答」两行；每格最多四行，
@@ -757,7 +779,7 @@ export const CSS = `
   border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
   border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
 }
-.dsm-previewHead { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-secondary, #646a73); }
+.dsm-previewHead, .dsm-inspectorFacts > h4 { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-secondary, #646a73); }
 .dsm-previewTurn { display: flex; flex-direction: column; gap: 3px; }
 .dsm-previewLabel { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #646a73); }
 .dsm-previewRow { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; align-items: start; }
@@ -773,6 +795,7 @@ export const CSS = `
   -webkit-line-clamp: 4;
   overflow: hidden;
 }
+.dsm-inspectorFacts > h4 { margin: 0 0 8px; }
 .dsm-facts {
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
@@ -1632,19 +1655,25 @@ export const CSS = `
     right: 0;
     bottom: 0;
     z-index: 7;
-    width: min(340px, 100%);
-    display: flex;
-    /* 关着时挪到右边界之外、不可见但还在版上，滑出去之后才隐藏。 */
-    visibility: hidden;
-    transform: translateX(100%);
+    margin-inline-start: 0;
+    visibility: visible;
+    transform: none;
     transition: transform 160ms ease-out, visibility 0s linear 160ms;
     border-radius: 20px 0 0 20px;
     box-shadow: -10px 0 28px color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
   }
+  .dsm-inspector, .dsm-inspector[data-empty='true'] { width: min(340px, 100%); }
+  .dsm-inspector[data-empty='true'] {
+    visibility: hidden;
+    transform: translateX(100%);
+  }
   .dsm-inspector[data-empty='false'] {
-    visibility: visible;
-    transform: none;
     transition-delay: 0s;
+  }
+  .dsm-inspectorPanel {
+    width: 100%;
+    padding: 12px 14px;
+    background: var(--dsw-alias-bg-layer-1, #fff);
   }
   /*
    * 右栏有详情时才显示遮罩。遮罩和右栏都在主栏里，所以项目列表仍可切换。

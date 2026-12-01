@@ -4,9 +4,7 @@
  * 左边选中哪一条、这里就显示哪一条：标题、分类标签、项目与目录、创建时间、大小、会话 id，
  * 以及三枚动作——打开完整内容、归档 / 取消归档、勾选 / 取消勾选这一条。
  *
- * 为什么不是"点行就跳弹窗"：宽屏上右栏一直摆着（没选时是一句提示），选中一条只是换右栏的内容，
- * 列表不跳走；完整时间线仍留在弹窗里，由右栏那枚「打开完整内容」打开——两件事分开之后，"快速看
- * 一眼"不再要把整份日志读进弹窗。
+ * 点会话行打开预览。由底部的「打开完整内容」进入完整时间线。
  *
  * 窄屏（工作台可用宽 ≤1180px）右栏收成从右边滑出的浮动面板，没选会话时整栏不出现；宽窄是同一份 DOM。
  *
@@ -119,9 +117,30 @@ function RemotePlaces({
  * 右栏本体。
  *
  * @param props 当前会话、归属与三枚动作。
- * @returns 卡片（宽屏是右栏，窄屏是浮动面板）。
+ * @returns 详情区域，宽屏在右栏，窄屏以浮动面板显示。
  */
-export function SessionInspector({
+export function SessionInspector(props: SessionInspectorProps): React.ReactElement {
+  const empty = props.session === null
+  const lastOpen = React.useRef(props)
+  React.useEffect(() => {
+    if (props.session !== null) lastOpen.current = props
+  }, [props])
+
+  return (
+    <aside
+      id="dsm-inspector"
+      className="dsm-inspector"
+      data-empty={empty ? 'true' : 'false'}
+      aria-label={props.t('manage.detail.title')}
+      inert={empty}
+    >
+      {/* 滑出时仍显示刚关闭的内容，直到外层裁掉它。 */}
+      <SessionInspectorContent {...(empty ? lastOpen.current : props)} />
+    </aside>
+  )
+}
+
+function SessionInspectorContent({
   t,
   session,
   projectName,
@@ -137,7 +156,6 @@ export function SessionInspector({
   onArchive,
   onPick,
 }: SessionInspectorProps): React.ReactElement {
-  const empty = session === null
   const label = session === null ? null : sessionLabel(session)
   const tags = session === null ? [] : sessionTags(session, { ungrouped: true })
 
@@ -182,21 +200,17 @@ export function SessionInspector({
   }, [sessionId])
 
   return (
-    <aside
-      id="dsm-inspector"
-      className="dsm-card dsm-inspector"
-      data-empty={empty ? 'true' : 'false'}
-      aria-label={t('manage.detail.title')}
-    >
-      <div className="dsm-cardHead">
-        <span className="dsm-cardTitle">{t('manage.detail.title')}</span>
-        <span className="dsm-spacer" />
-        {!empty && (
+    <div className="dsm-inspectorPanel">
+      {label !== null && (
+        <div className="dsm-inspectorHeader">
+          <Hint text={label.tip}>
+            <h3 className="dsm-inspectorName" tabIndex={0}>{label.text}</h3>
+          </Hint>
           <Button variant="outline" size="sm" onClick={onClose}>
             {t('close')}
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {session === null || label === null ? (
         <div className="dsm-inspectorEmpty">
@@ -204,10 +218,7 @@ export function SessionInspector({
           <p className="dsm-hint">{t('manage.detail.empty.hint')}</p>
         </div>
       ) : (
-        <div className="dsm-inspectorBody">
-          <Hint text={label.tip}>
-            <h3 className="dsm-inspectorName">{label.text}</h3>
-          </Hint>
+        <div key={session.id} className="dsm-inspectorBody">
           {tags.length > 0 && (
             <div className="dsm-inspectorTags">
               {tags.map((tag) => (
@@ -256,45 +267,48 @@ export function SessionInspector({
             )}
           </div>
 
-          <dl className="dsm-facts">
-            <dt>{t('manage.detail.project')}</dt>
-            <Hint text={session.cwd ?? ''}>
-              <dd>{projectName}</dd>
-            </Hint>
-            <dt>{t('manage.detail.dir')}</dt>
-            <Hint text={session.cwd ?? ''}>
-              <dd>{session.cwd === undefined || session.cwd === '' ? '—' : session.cwd}</dd>
-            </Hint>
-            <dt>{t('manage.detail.created')}</dt>
-            <dd>{formatTime(session.createdAt)}</dd>
-            <dt>{t('manage.detail.size')}</dt>
-            <dd>
-              {formatBytes(session.bytes)}
-              {fileCount === undefined ? '' : ` · ${t('manage.detail.files', { count: fileCount })}`}
-            </dd>
-            {session.version !== undefined && (
-              <>
-                <dt>{t('manage.detail.format')}</dt>
-                <dd>{generationsText(session, t)}</dd>
-              </>
-            )}
-            {remote.status !== 'off' && (
-              <>
-                <dt>{t('manage.detail.remote')}</dt>
-                <RemotePlaces remote={remote} sessionId={session.id} t={t} />
-              </>
-            )}
-            <dt>{t('manage.detail.id')}</dt>
-            <dd className="dsm-inspectorId">{session.id}</dd>
-            {session.parentSession !== undefined && (
-              <>
-                <dt>{t('manage.detail.parent')}</dt>
-                <Hint text={parentTitle ?? session.parentSession}>
-                  <dd>{parentTitle ?? session.parentSession}</dd>
-                </Hint>
-              </>
-            )}
-          </dl>
+          <section className="dsm-inspectorFacts">
+            <h4>{t('manage.detail.facts')}</h4>
+            <dl className="dsm-facts">
+              <dt>{t('manage.detail.project')}</dt>
+              <Hint text={session.cwd ?? ''}>
+                <dd>{projectName}</dd>
+              </Hint>
+              <dt>{t('manage.detail.dir')}</dt>
+              <Hint text={session.cwd ?? ''}>
+                <dd>{session.cwd === undefined || session.cwd === '' ? '—' : session.cwd}</dd>
+              </Hint>
+              <dt>{t('manage.detail.created')}</dt>
+              <dd>{formatTime(session.createdAt)}</dd>
+              <dt>{t('manage.detail.size')}</dt>
+              <dd>
+                {formatBytes(session.bytes)}
+                {fileCount === undefined ? '' : ` · ${t('manage.detail.files', { count: fileCount })}`}
+              </dd>
+              {session.version !== undefined && (
+                <>
+                  <dt>{t('manage.detail.format')}</dt>
+                  <dd>{generationsText(session, t)}</dd>
+                </>
+              )}
+              {remote.status !== 'off' && (
+                <>
+                  <dt>{t('manage.detail.remote')}</dt>
+                  <RemotePlaces remote={remote} sessionId={session.id} t={t} />
+                </>
+              )}
+              <dt>{t('manage.detail.id')}</dt>
+              <dd className="dsm-inspectorId">{session.id}</dd>
+              {session.parentSession !== undefined && (
+                <>
+                  <dt>{t('manage.detail.parent')}</dt>
+                  <Hint text={parentTitle ?? session.parentSession}>
+                    <dd>{parentTitle ?? session.parentSession}</dd>
+                  </Hint>
+                </>
+              )}
+            </dl>
+          </section>
         </div>
       )}
 
@@ -320,6 +334,6 @@ export function SessionInspector({
           </Hint>
         </div>
       )}
-    </aside>
+    </div>
   )
 }

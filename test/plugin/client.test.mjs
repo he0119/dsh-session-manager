@@ -3305,6 +3305,7 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.ok(inspector, '工作台里有右栏')
   assert.equal(inspector.props.id, 'dsm-inspector')
   assert.equal(inspector.props['data-empty'], 'true', '默认没选会话')
+  assert.equal(inspector.props.inert, true, '详情关闭后无法聚焦其中的控件')
   assert.ok(strings(inspector).includes('manage.detail.empty.title'), '没选时给一句"选一条会话"')
   assert.equal(
     recorded.filter((node) => String(node.props?.className ?? '').split(/\s+/).includes('dsm-rowOpen')).length,
