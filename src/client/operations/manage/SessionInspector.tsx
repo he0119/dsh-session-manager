@@ -271,6 +271,12 @@ export function SessionInspector({
               {formatBytes(session.bytes)}
               {fileCount === undefined ? '' : ` · ${t('manage.detail.files', { count: fileCount })}`}
             </dd>
+            {session.version !== undefined && (
+              <>
+                <dt>{t('manage.detail.format')}</dt>
+                <dd>{t('manage.detail.formatGeneration', { version: session.version, generations: fileCount ?? 1 })}</dd>
+              </>
+            )}
             {remote.status !== 'off' && (
               <>
                 <dt>{t('manage.detail.remote')}</dt>

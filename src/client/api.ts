@@ -60,6 +60,13 @@ export interface SessionSummary {
   parentSession?: string
   /** 宿主内存里活着（删除会拒它）。 */
   live?: boolean
+  /**
+   * 这条会话的日志格式代次：**最高**那一代，宿主读的就是它。
+   *
+   * 与 `files.length` 不是一回事：老代次不删，一份日志被整体重写一次就多留一代。缺字段（旧宿主）
+   * 时不显示版本标签——不在界面上替宿主猜它是第几代。
+   */
+  version?: number
 }
 
 /** 界面上一个工作区。 */

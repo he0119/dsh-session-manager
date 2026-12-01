@@ -12,6 +12,7 @@ import test from 'node:test'
 import { decompress } from 'fzstd'
 
 import { locateSession, readLogHeader, scanAllAsync } from '../../../src/shared/library/discovery.ts'
+import { generationLogFilename } from '../../../src/shared/paths.ts'
 import type { DecodeAll, SessionHeader } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
@@ -40,9 +41,14 @@ function headerOf(id: string, extra: Record<string, unknown> = {}): SessionHeade
 }
 
 /** 写一个代次日志：首帧是 header 行，后面按需跟几帧。 */
-function writeLog(dir: string, header: SessionHeader & Record<string, unknown>, tail: readonly string[] = []): string {
+function writeLog(
+  dir: string,
+  header: Record<string, unknown>,
+  tail: readonly string[] = [],
+  version = 4,
+): string {
   mkdirSync(dir, { recursive: true })
-  const path = join(dir, 'session.v4.jsonl.zstd')
+  const path = join(dir, generationLogFilename(version, 'zstd'))
   writeFileSync(
     path,
     Buffer.concat([JSON.stringify(header), ...tail].map((line) => encodeRawFrame(`${line}\n`))),
@@ -208,4 +214,82 @@ test('locateSession：目录名对得上、header 里的 id 对不上时不算�
   assert.equal(await locateSession(root, 'session-x', decodeAll), undefined)
   // 而 session-y 确实在库里（整库扫描也列得出它），兜底要把它找出来，不能因为目录名怪就丢。
   assert.equal((await locateSession(root, 'session-y', decodeAll))?.id, 'session-y')
+})
+
+// 各代次的会话头：v0/v1 的物理头没有 `isSeeded`，用可选的 `seedLength`（继承前缀多长）表示"带种子"
+// （DSH 的 session-format-v0-to-v1 就是这么读的）。以前这里按 v4 的必填集核字段，老日志被当成坏文件，
+// 一处读失败还把整个项目目录带下去——本机一份 v0 日志让 ledger 的 15 条会话全不见了。
+test('readLogHeader：v0 的头部没有 isSeeded，按"没带种子"补齐，不再当坏日志', () => {
+  const root = resetSandbox()
+  const path = writeLog(
+    join(root, 'legacy'),
+    { type: 'session', version: 0, id: 'session-v0', createdAt: 1000, cwd: '/tmp/project', delegationDepth: 0 },
+    [],
+    0,
+  )
+
+  const { header } = readLogHeader(path, decodeAll)
+  assert.equal(header.id, 'session-v0')
+  assert.equal(header.version, 0)
+  assert.equal(header.isSeeded, false)
+  assert.equal(header.delegationDepth, 0)
+})
+
+test('readLogHeader：v1 用 seedLength 表示带种子，折成 isSeeded', () => {
+  const root = resetSandbox()
+  const seeded = writeLog(
+    join(root, 'seed-a'),
+    { type: 'session', version: 1, id: 'session-seeded', createdAt: 1000, cwd: '/tmp/project', seedLength: 12 } as never,
+    [],
+    1,
+  )
+  const plain = writeLog(
+    join(root, 'seed-b'),
+    { type: 'session', version: 1, id: 'session-plain', createdAt: 1000, cwd: '/tmp/project' } as never,
+    [],
+    1,
+  )
+
+  assert.equal(readLogHeader(seeded, decodeAll).header.isSeeded, true)
+  assert.equal(readLogHeader(plain, decodeAll).header.isSeeded, false)
+})
+
+test('扫描：多代次目录报**最高**那一代，老代次并排躺着也不丢这条会话', async () => {
+  const root = resetSandbox()
+  const dir = join(root, '--proj-a--', 'session-a')
+  // 与真实库同一个形状：v0 是更早写下的那一代，v3 是后来整体重写出来的。
+  writeLog(
+    dir,
+    { type: 'session', version: 0, id: 'session-a', createdAt: 1000, cwd: '/tmp/aaa', delegationDepth: 0 },
+    [],
+    0,
+  )
+  writeLog(dir, headerOf('session-a', { version: 3, cwd: '/tmp/aaa' }), [], 3)
+
+  const sessions = await scanAllAsync(root, decodeAll)
+  assert.equal(sessions.length, 1, '两代并排仍然是同一条会话')
+  assert.equal(sessions[0]?.version, 3, '报的是宿主真正读的那一代')
+  assert.deepEqual(
+    sessions[0]?.files.map((file) => file.version),
+    [0, 3],
+    '两代的字节都还在这条会话里（同步与大小统计要用）',
+  )
+})
+
+test('scanAllAsync：一个会话目录读不动只丢那一条，同项目的其它会话照旧列出', async () => {
+  const root = resetSandbox()
+  const project = join(root, '--proj-a--')
+  writeLog(join(project, 'session-good'), headerOf('session-good', { createdAt: 3000 }))
+  writeLog(join(project, 'session-also-good'), headerOf('session-also-good', { createdAt: 2000 }))
+  // 坏掉的那一条：文件在，字节不是 zstd 帧，header 读不出来。
+  const broken = join(project, 'session-broken')
+  mkdirSync(broken, { recursive: true })
+  writeFileSync(join(broken, generationLogFilename(4, 'zstd')), Buffer.from('not a zstd frame at all'))
+
+  const sessions = await scanAllAsync(root, decodeAll)
+  assert.deepEqual(
+    sessions.map((session) => session.id),
+    ['session-good', 'session-also-good'],
+    '坏掉的那一条自己消失，不带走同一个项目目录里的邻居',
+  )
 })

@@ -21,6 +21,13 @@ export interface SessionSummary {
   createdAt: number
   lastActiveAt?: number
   dir: string
+  /**
+   * 这条会话的日志格式代次：**最高**那一代，宿主读的就是它。
+   *
+   * 目录里可能并排躺着几代（老代次不删，见 docs/formats.md），所以这个数字与 `files.length` 不是一回事：
+   * 前者说"这条会话现在是第几代"，后者是"它留下过几份"。
+   */
+  version: number
   /** 外壳侧边栏会把它放进「未分组」那一组（判据见 visibility.ts 的 `isUngrouped()` 与 accounting.ts 的「认领」）。 */
   ungrouped: boolean
   bytes: number
@@ -182,6 +189,7 @@ export function summarizeSessions(
       createdAt: session.createdAt,
       ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
       dir: session.dir,
+      version: session.version,
       ungrouped: isUngrouped({ ...facts, owned: options.accounted.has(session.id) }),
       bytes: session.files.reduce((sum, file) => sum + file.bytes, 0),
       files: session.files.map((file) => ({ name: file.name, bytes: file.bytes })),

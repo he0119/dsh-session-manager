@@ -48,6 +48,7 @@ function writeSession(
     createdAt: 7,
     header: { type: 'session', version: 4, id, createdAt: 7, cwd, isSeeded: false, delegationDepth: 0 },
     files: [{ name, path: join(dir, name), version: 4, compression: 'zstd', bytes: bytes.length }],
+    version: 4,
   }
 }
 

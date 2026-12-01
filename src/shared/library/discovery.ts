@@ -21,20 +21,50 @@ import type { TitleQuery } from '../log/session-title.ts'
 import type { DecodeAll, SessionHeader, SessionLogFile } from '../types.ts'
 import { ZSTD_MAGIC } from '../log/zstd-frame.ts'
 
-/** header 必须含有的键（宿主 isHeaderLine 的必填集）。 */
-const HEADER_REQUIRED = ['type', 'version', 'id', 'createdAt', 'isSeeded', 'delegationDepth'] as const
+/**
+ * 每一代都有的键。
+ *
+ * DSH 的 v0 解码器（`session-format-v0-to-v1`）要求 `type / version / id / createdAt / delegationDepth`，
+ * 最后那个在老日志里缺过，这里按 0 补（见 `parseSessionHeader()`）；其余字段随代次变。
+ */
+const HEADER_REQUIRED = ['type', 'version', 'id', 'createdAt'] as const
 
-function isHeaderShape(value: unknown): value is SessionHeader {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+/**
+ * 把首行折成一条 header：老代次缺的字段按**那一代的标准**补上，而不是判成坏日志。
+ *
+ * 两处代差都在这里：
+ *
+ * - **`isSeeded`**：v0/v1 的物理 header 没有它，用可选的 `seedLength`（继承前缀有多长）表示同一件事，
+ *   `seedLength` 在就是"带种子"。照 DSH 的 v0 解码器那样折：有 `seedLength` 即 `true`。
+ * - **`delegationDepth`**：同样从 v0 起就有，但老日志里缺过；缺了按 0（顶层会话）处理。
+ *
+ * 其余已知字段照原样带上，未知字段一律不认（与以前一样只看这几样）。
+ *
+ * @param value 解析出来的首行。
+ * @returns 补全后的 header；形状不像会话头时 `undefined`。
+ */
+function parseSessionHeader(value: unknown): SessionHeader | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
   const v = value as Record<string, unknown>
-  return (
-    HEADER_REQUIRED.every((k) => Object.hasOwn(v, k)) &&
-    v['type'] === 'session' &&
-    typeof v['id'] === 'string' &&
-    typeof v['version'] === 'number' &&
-    typeof v['createdAt'] === 'number' &&
-    (v['cwd'] === undefined || typeof v['cwd'] === 'string')
-  )
+  if (!HEADER_REQUIRED.every((k) => Object.hasOwn(v, k))) return undefined
+  if (v['type'] !== 'session') return undefined
+  if (typeof v['id'] !== 'string') return undefined
+  if (typeof v['version'] !== 'number') return undefined
+  if (typeof v['createdAt'] !== 'number') return undefined
+  if (v['cwd'] !== undefined && typeof v['cwd'] !== 'string') return undefined
+  const header: SessionHeader = {
+    type: 'session',
+    version: v['version'],
+    id: v['id'],
+    createdAt: v['createdAt'],
+    isSeeded: typeof v['isSeeded'] === 'boolean' ? v['isSeeded'] : typeof v['seedLength'] === 'number',
+    delegationDepth: typeof v['delegationDepth'] === 'number' ? v['delegationDepth'] : 0,
+  }
+  if (typeof v['cwd'] === 'string') header.cwd = v['cwd']
+  if (typeof v['parentSession'] === 'string') header.parentSession = v['parentSession']
+  if (v['origin'] === 'subagent') header.origin = 'subagent'
+  if (typeof v['agentPreset'] === 'string') header.agentPreset = v['agentPreset']
+  return header
 }
 
 /** 廉价读出的 header。 */
@@ -80,7 +110,8 @@ export function readHeaderQuick(
     if (!firstLine.startsWith('{"type":"session"')) continue
     try {
       const header: unknown = JSON.parse(firstLine)
-      if (isHeaderShape(header)) return { header, boundary: i, text }
+      const normalized = parseSessionHeader(header)
+      if (normalized !== undefined) return { header: normalized, boundary: i, text }
     } catch {
       // 截断的 JSON：不是真边界
     }
@@ -90,8 +121,9 @@ export function readHeaderQuick(
   const text = decodeAll(buf)
   const firstLine = text.split('\n')[0] ?? ''
   const header: unknown = JSON.parse(firstLine)
-  if (!isHeaderShape(header)) throw new Error('log does not start with a well-formed session header')
-  return { header, boundary: buf.length, text: firstLine + '\n' }
+  const normalized = parseSessionHeader(header)
+  if (normalized === undefined) throw new Error('log does not start with a well-formed session header')
+  return { header: normalized, boundary: buf.length, text: firstLine + '\n' }
 }
 
 /**
@@ -194,6 +226,13 @@ export interface DiscoveredSession {
   /** 该会话目录里的代次日志文件，按代次升序。 */
   files: SessionLogFile[]
   /**
+   * 这条会话**最高**那一代的格式版本，也就是宿主真正读的那一份（`files` 的最大 `version`）。
+   *
+   * 早于当前的代次会与更老的文件并排躺着（见 docs/formats.md）：目录里可能同时有 v0、v3、v4 三份，
+   * 界面要说"这条会话是第几代"，就得报最高那一代——报最早那一份会把老文件的岁数说成整条会话的。
+   */
+  version: number
+  /**
    * 折叠出的标题；读不到就没有（界面此时退回显示 id）。
    *
    * 标题不在 header 里而在日志事件里，所以它由调用方注入的 `resolveTitle` 去取
@@ -272,7 +311,17 @@ function readSessionDir(
   }
   if (!header || files.length === 0) return undefined // 只有临时/伴生文件的目录
   files.sort((a, b) => a.version - b.version)
-  const session: DiscoveredSession = { dirName, dir, id: header.id, cwd: header.cwd, createdAt: header.createdAt, header, files }
+  const newest = files[files.length - 1]
+  const session: DiscoveredSession = {
+    dirName,
+    dir,
+    id: header.id,
+    cwd: header.cwd,
+    createdAt: header.createdAt,
+    header,
+    files,
+    version: newest === undefined ? header.version : newest.version,
+  }
   if (options.projection !== undefined) {
     try {
       const record = options.projection({
@@ -312,8 +361,13 @@ export function scanProjectDir(projectDir: string, decodeAll: DecodeAll, options
     index += 1
     const dir = join(projectDir, dirName)
     if (!statSync(dir).isDirectory()) continue
-    const session = readSessionDir(dir, dirName, decodeAll, options)
-    if (session !== undefined) out.push(session)
+    try {
+      const session = readSessionDir(dir, dirName, decodeAll, options)
+      if (session !== undefined) out.push(session)
+    } catch {
+      // 只丢这一条：以前这一处会把整个项目目录带到 scanAllAsync 的 catch 里一起消失（本机一条 339
+      // 字节的老日志让同目录 14 条会话陪葬）。兜错的粒度降到会话，同目录的其它会话照旧列出。
+    }
   }
   out.sort((a, b) => b.createdAt - a.createdAt)
   return out
@@ -341,8 +395,12 @@ export async function scanProjectDirAsync(
     index += 1
     const dir = join(projectDir, dirName)
     if (!statSync(dir).isDirectory()) continue
-    const session = readSessionDir(dir, dirName, decodeAll, options)
-    if (session !== undefined) out.push(session)
+    try {
+      const session = readSessionDir(dir, dirName, decodeAll, options)
+      if (session !== undefined) out.push(session)
+    } catch {
+      // 与 scanProjectDir() 同一条边界：坏掉的那一条不带走别人。
+    }
     if (index % SCAN_YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve))
   }
   out.sort((a, b) => b.createdAt - a.createdAt)
