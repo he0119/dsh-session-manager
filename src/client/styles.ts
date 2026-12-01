@@ -220,8 +220,6 @@ export const CSS = `
   flex-direction: column;
   gap: 10px;
 }
-/* 列表那张卡片：吃满页面剩下的高度，头、筛选、动作行不动，中间的表自己滚。 */
-.dsm-cardFill { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .dsm-cardHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dsm-cardTitle { font-weight: 600; }
 /*
@@ -621,6 +619,17 @@ export const CSS = `
   min-width: 0;
   min-height: 0;
 }
+/* 会话表自己滚动，工具栏与批量操作留在表外。 */
+.dsm-manageList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.dsm-manageList > .dsm-listFill { border: 0; border-radius: 0; }
 /* 外层收窄时裁掉列表，内层保持列宽，项目名在动画中不用重新排版。 */
 .dsm-treePane {
   display: flex;
@@ -633,6 +642,9 @@ export const CSS = `
 .dsm-treePane[data-collapsed='true'] { width: 0; margin-inline-end: 0; }
 .dsm-tree {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   flex: none;
   width: 208px;
   min-height: 0;
@@ -648,7 +660,6 @@ export const CSS = `
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0 -4px;
   scrollbar-gutter: stable;
 }
 .dsm-treeRow { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px; border-radius: 8px; }

@@ -68,7 +68,7 @@ export function SessionTree({
   return (
     <aside
       id="dsm-tree"
-      className="dsm-card dsm-tree"
+      className="dsm-tree"
       aria-label={t('list.tree.label')}
     >
       <Input type="search" value={search.query} placeholder={t('list.project.search')} aria-label={t('list.project.search')}

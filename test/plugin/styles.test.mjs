@@ -520,6 +520,7 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
 })
 
 test('项目列表收起时让出空间，详情和批量栏随状态出现', () => {
+  assert.match(ruleBody('.dsm-manageList > .dsm-listFill'), /border:\s*0;/, '会话表格没有外框')
   assert.match(ruleBody('.dsm-treePane'), /transition:\s*width [^;]*margin-inline-end/, '宽屏同时过渡列宽与间距')
   assert.match(ruleBody(".dsm-treePane[data-collapsed='true']"), /width:\s*0;\s*margin-inline-end:\s*0/, '收起后列宽和间距都归零')
   assert.match(css, /transition:\s*grid-template-rows [^;]*margin-block-end/, '窄屏同时过渡行高与间距')

@@ -983,7 +983,7 @@ export function ManagePanel({
           />
         </div>
         <div className="dsm-workbenchMain">
-          <div className="dsm-card dsm-cardFill">
+          <div className="dsm-manageList">
             <div className="dsm-cardHead">
               <Hint text={treeToggleHint}>
                 <Button

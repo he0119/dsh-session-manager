@@ -1316,9 +1316,7 @@ function primaryPlacements(node, inside = 'root', out = []) {
  * 要先认组件那一层再下穿。假原语把变体写在渲染出来的 `data-variant` 上（缺省就是 `ghost`），所以认的
  * 是那个属性——**没写 `variant` 的按钮也算进来**，它们正是要抓的"裸着"那一类。
  *
- * `where` 是收集面：`any`（这一页里的每一枚官方 `Button`）或 `cardActions`（卡片底部那条动作行）。
- * 后者要求这一枚落在一张 `.dsm-card` 里的 `.dsm-controls` 里、而且不在 `.dsm-field` 里——
- * `.dsm-controls` 这个布局钩子字段控件也在用（手输路径那一行），那条行装的是工具，不是卡片的动作。
+ * `where` 为 `any` 时检查页面上的按钮，为 `bulkActions` 时只检查会话列表底部的批量操作。
  */
 function variantsOf(node, where, path = [], out = []) {
   if (Array.isArray(node)) {
@@ -1335,7 +1333,7 @@ function variantsOf(node, where, path = [], out = []) {
     const hit =
       where === 'any'
         ? true
-        : next.includes('dsm-card') && next.includes('dsm-controls') && !next.includes('dsm-field')
+        : next.includes('dsm-bulkActions')
     if (hit) out.push(String(node.props['data-variant']))
   }
   return variantsOf(node.props?.children, where, next, out)
@@ -1396,15 +1394,9 @@ test('客户端产物：除项目列表开关外，官方 Button 不用缺省 gh
       `${panel} 页还有裸着的按钮（缺省 ghost）：${all.join(', ')}`,
     )
   }
-  // 卡片底部那条动作行不能是空的：动作要有地方站（位置那条判据在 primaryPlacements 那个用例里）。
-  // 备份页不在此列：它的动作长在**每一行**上，示例数据里没有备份条目，那条行根本不会渲染。
-  // 只有「会话」页还有卡片壳；导入与同步那两面都是"弹窗即容器"（卡片会在对话框里再画一圈边框），
-  // 它们的动作行归上面 `primaryPlacements` 那条钉。
-  for (const panel of ['manage']) {
-    const mounted = mount({ state, panel })
-    const tree = mounted.registrations[0].component(mounted.registrations[0].registration.inject())
-    assert.ok(variantsOf(tree, 'cardActions').length > 0, `${panel} 页卡片动作行里应当有按钮`)
-  }
+  const mounted = mount({ state, panel: 'manage' })
+  const tree = mounted.registrations[0].component(mounted.registrations[0].registration.inject())
+  assert.ok(variantsOf(tree, 'bulkActions').length > 0, '会话列表底部有批量操作按钮')
 })
 
 test('客户端产物：页头直接显示同步、导入、备份、刷新、设置和说明', { skip }, () => {
@@ -3295,6 +3287,8 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
     '遮罩不盖住项目列表',
   )
   assert.ok(kidsOf(main).includes(scrim), '挂在主栏里（它铺的就是列表这块）')
+  assert.equal(tree.props.className, 'dsm-tree', '项目列表没有卡片外框')
+  assert.equal(kidsOf(main)[0].props.className, 'dsm-manageList', '会话列表没有卡片外框')
   assert.equal(kidsOf(workbench)[0], pane, '项目列表的外层是主栏之前的独立一栏')
   assert.equal(typeNameOf(kidsOf(pane)[0].type), 'SessionTree')
   assert.equal(typeNameOf(kidsOf(main).at(-1).type), 'SessionInspector', '详情的定位范围也限在主栏')
