@@ -152,9 +152,6 @@ export const CSS = `
 .dsm-statusVersion { flex: none; }
 /*
  * 「导入」那一面：一个 640 的窄弹窗，正文是两个字段加一对按钮，纵向排、16px 一道缝。
- *
- * 导出不再有弹窗——它按下去就打包下载（见 ManagePanel 的 doExport），所以原来那套"两栏并排 +
- * 容器查询叠回一列"的布局没有对象了，跟它一起去掉。
  */
 .dsm-importBody { display: flex; flex-direction: column; gap: 16px; }
 /*

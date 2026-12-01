@@ -79,7 +79,8 @@ Two limits worth knowing up front:
 
 ## Export and import
 
-- **Export**: tick sessions and click **Export**. The browser downloads one `.dshsess`. The
+- **Export**: select sessions and click **Export**. Review the selection count, then click
+  **Confirm export** to download a `.dshsess` bundle. The
   bundle holds the raw log bytes plus the images and file objects the logs refer to (without them
   the images are broken on another machine). Ticking a parent brings its subagent sessions along.
 - **Import**: click **Import** in the header, pick a bundle and a target directory, read the

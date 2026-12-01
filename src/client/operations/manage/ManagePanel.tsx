@@ -188,6 +188,7 @@ export function ManagePanel({
    * 报进度、报结果，不必让本页再记一份。
    */
   const [busy, setBusy] = React.useState<'archive' | 'unarchive' | 'export' | null>(null)
+  const [exportSelection, setExportSelection] = React.useState<readonly string[] | undefined>(undefined)
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<string | null>(null)
   /**
@@ -545,20 +546,21 @@ export function ManagePanel({
   /**
    * 导出：把勾中的那些打成 `.dshsess`，交给浏览器下载。
    *
-   * 为什么这一枚不问一句：它只把已有字节打成包，不改本机任何东西（写作的那一面是导入，它要看清计划）。
-   * 包里的条数、字节与附件对象以**宿主回报的**为准：勾一条父会话时它的子智能体跟着进包，比勾选数多；
+   * 包里的条数、字节与附件对象以宿主回报为准。父会话的子智能体随包导出；
    * 附件对象也照实报——缺的那几个不会凭空出现，用户得在导出这一侧就知道，而不是到另一台机器上看到
    * "图片加载失败"。
    */
   const doExport = async (): Promise<void> => {
-    if (picked.length === 0) return
+    if (exportSelection === undefined || exportSelection.length === 0 || busy !== null) return
+    const ids = exportSelection
+    setExportSelection(undefined)
     setBusy('export')
     setError(null)
     notify(null)
     try {
-      const result = await exportSessions(picked)
+      const result = await exportSessions(ids)
       download(result)
-      const chosen = sessions.filter((session) => picked.includes(session.id))
+      const chosen = sessions.filter((session) => ids.includes(session.id))
       notify(
         [
           t('export.done', {
@@ -1124,16 +1126,11 @@ export function ManagePanel({
               >
                 {t('migrate.action')}
               </Button>
-              {/*
-                导出**不问**：它只把已有字节打成包给浏览器下载，不改本机任何东西。所以这一枚按下去就做，
-                完成之后那一条提示报出包里有几条、多少字节、带走了几个附件对象。包里带什么就是列表里
-                勾的那几个（父子会话跟着走的那几条也在），列表上「已选 N」与之一致。
-                导入属于会话库，入口在页头。
-              */}
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void doExport()}
+                aria-haspopup="dialog"
+                onClick={() => setExportSelection([...picked])}
                 disabled={busy !== null || picked.length === 0}
               >
                 {busy === 'export' ? t('export.running') : t('export.action')}
@@ -1194,6 +1191,20 @@ export function ManagePanel({
           />
         </div>
       </div>
+
+      {exportSelection !== undefined && (
+        <ConfirmDialog
+          t={t}
+          title={t('export.dialogTitle')}
+          confirmLabel={t('export.confirm')}
+          disabled={busy !== null}
+          onConfirm={() => void doExport()}
+          onCancel={() => setExportSelection(undefined)}
+        >
+          <p>{t('export.confirmSelection', { count: exportSelection.length })}</p>
+          <p className="dsm-hint">{t('export.confirmContents')}</p>
+        </ConfirmDialog>
+      )}
 
       {/* 删除弹窗：清单与「确认」在同一块地方（见 ConfirmDialog.tsx 的说明）。 */}
       {pending !== null && (
