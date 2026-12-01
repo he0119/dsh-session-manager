@@ -1424,7 +1424,7 @@ test('客户端产物：页头直接显示同步、导入、备份、刷新、�
   assert.ok(chip, '页头有同步状态（标题右边那枚）')
   assert.equal(chip.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
   assert.ok(
-    headButtons.some((node) => node.props?.children === 'sync.settings.action'),
+    headButtons.some((node) => node.props?.['aria-label'] === 'sync.settings.action'),
     '页头有「插件设置」',
   )
   assert.ok(
@@ -1432,26 +1432,30 @@ test('客户端产物：页头直接显示同步、导入、备份、刷新、�
     '页头有「刷新」',
   )
   // 说明从页头那枚「?」进：不再是第五枚页签，但入口与无障碍名字要在。
-  const helpButton = headButtons.find((node) => node.props?.children === 'page.help.open')
+  const helpButton = headButtons.find((node) => node.props?.['aria-label'] === 'page.help.open')
   assert.ok(helpButton, '页头有说明入口')
   assert.equal(helpButton.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
   // 「刷新」压在**最右**：别的几枚各自开一面，它不打开任何东西、只把当前这一页重读一遍，放在末位
   // 与那些「门」分开。判据看页头里最后一枚按钮是谁，不看中间顺序——那几枚以后怎么排不关它的事。
   assert.equal(
-    headButtons.at(-1)?.props?.children,
+    headButtons.at(-1)?.props?.['aria-label'],
     'page.refresh',
     '「刷新」是页头最后一枚按钮',
   )
 
   // 入口叫「恢复」：这一面是"把动过的东西还原回去"那扇门，写「备份」读起来像要备份了。
-  const backupButton = headButtons.find((node) => node.props?.children === 'backup.entryShort')
+  const backupButton = headButtons.find((node) => node.props?.['aria-label'] === 'backup.entryShort')
   assert.ok(backupButton, '页头有「恢复」入口')
   // 份数不上按钮：按钮的文案就是那一枚键，不带任何参数。份数只在悬浮提示里说。
   assert.ok(
     headButtons.every((node) => !String(node.props?.children ?? '').includes('"count"')),
     '入口上不带份数',
   )
-  assert.equal(headButtons.find((node) => node.props?.children === 'import.entry')?.props['data-variant'], 'primary')
+  assert.equal(headButtons.find((node) => node.props?.['aria-label'] === 'import.entry')?.props['data-variant'], 'primary')
+  assert.equal(headButtons.length, 6)
+  assert.ok(headButtons.every((node) => node.props['aria-label'] && elementsOf(node).some(
+    (child) => child.props?.className === 'dsm-headIcon' && child.props['aria-hidden'] === 'true',
+  )), '六个图标按钮都有可朗读的名字，装饰图标不重复朗读')
   assert.ok(headButtons.every((node) => node.props.popoverTarget === undefined), '页头操作可以直接点击')
 
   // 说明行不在了：库在哪、多少条收进底部状态栏，纵向空间留给列表。
@@ -3387,7 +3391,7 @@ test('客户端产物：「同步设置」那枚按钮跳到插件页——宿�
   const page = mounted.registrations[0]
   strings(page.component(page.registration.inject()))
   const button = mounted.recorded.find(
-    (node) => node.type === 'button' && node.props?.children === 'sync.settings.action',
+    (node) => node.type === 'button' && node.props?.['aria-label'] === 'sync.settings.action',
   )
   assert.ok(button !== undefined, '同步那一页要有「同步设置」')
   assert.equal(button.props.disabled, false)
@@ -3399,7 +3403,7 @@ test('客户端产物：「同步设置」那枚按钮跳到插件页——宿�
   const barePage = bare.registrations[0]
   strings(barePage.component(barePage.registration.inject()))
   const bareButton = bare.recorded.find(
-    (node) => node.type === 'button' && node.props?.children === 'sync.settings.action',
+    (node) => node.type === 'button' && node.props?.['aria-label'] === 'sync.settings.action',
   )
   assert.ok(bareButton !== undefined)
   assert.equal(bareButton.props.disabled, true)
@@ -5963,7 +5967,7 @@ test('客户端产物：按钮的悬浮提示只说这一档一句话（明细�
     strings(mounted.registrations[0].component(mounted.registrations[0].registration.inject()))
     return hintOfClass(mounted.recorded, 'dsm-headChip')
   }
-  assert.equal(chipTitle({}), undefined, '干净、没跑过：不出提示（按钮文字自己说得清）')
+  assert.equal(chipTitle({}), 'place.sync', '没有同步记录时，提示仍说明图标用途')
   assert.equal(
     chipTitle({ autoPush: { enabled: true } }),
     'sync.chip.noteAuto',

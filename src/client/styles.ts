@@ -114,6 +114,23 @@ export const CSS = `
  */
 .dsm-headChip { flex: none; white-space: nowrap; }
 .dsm-headAction { flex: none; }
+.dsm-headActions { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
+.dsm-headIcon { display: none; }
+@container dsm-page (max-width: 580px) {
+  .dsm-head, .dsm-headActions { gap: 4px; }
+  .dsm-headActions { max-width: 100%; }
+  .dsm-headActions .dsm-headAction, .dsm-headActions .dsm-headChip {
+    position: relative;
+    inline-size: 40px;
+    min-inline-size: 0;
+    block-size: 44px;
+    padding-inline: 0;
+  }
+  .dsm-headLabel { display: none; }
+  .dsm-headIcon { display: inline-flex; }
+  .dsm-headIcon > svg { inline-size: 18px; block-size: 18px; }
+  .dsm-headChip .dsm-dotSlot { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; }
+}
 .dsm-bulkMenu { position-area: block-start span-inline-start; }
 .dsm-actionMenuItems { display: grid; gap: 6px; padding: 8px; }
 .dsm-spacer { flex: 1 1 auto; }

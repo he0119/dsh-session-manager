@@ -26,7 +26,11 @@
 
 import * as React from 'react'
 
-import { Button, Modal, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button, IconCheckOutlineRegular, IconLoadingOutlineRegular, IconQuestionOutlineRegular,
+  IconRefreshOutlineRegular, IconRemoteConnectionOutlineRegular, IconSettingsOutlineRegular,
+  IconUnarchiveOutlineRegular, IconUploadOutlineRegular, Modal, StateDot, type StateDotState,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { fetchBackups, type MetaResponse, type ProgressEvent, type StateResponse } from '../api.ts'
 import { panelEvents, type PanelSnapshot } from '../shared/logic/panelEvents.ts'
@@ -463,10 +467,11 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
    * 那枚按钮的悬浮提示：只放这一档的一句话。
    *
    * 不再加"打开同步……"那种交代按钮干什么的句子：那枚按钮的文字（「同步 · 3 小时前」）与位置（页头、
-   * 挨着标题）已经说明它是什么，点开也只是一步。干净、没跑过的档没有什么要说，提示整个不出现。
+   * 挨着标题）已经说明它是什么。没有额外状态时，提示沿用按钮名称，让窄屏上的图标也有解释。
    */
   const chipReason =
     chipNote === null ? null : 'params' in chipNote ? t(chipNote.key, chipNote.params) : t(chipNote.key)
+  const refreshLabel = t(headerRefreshLabel(busy, refreshed))
 
   return (
     <section
@@ -492,67 +497,62 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
       )}
       <header className="dsm-head">
         <h2 className="dsm-title">{t('page.title')}</h2>
-        <span className="dsm-spacer" />
-        <Hint text={chipReason ?? undefined}>
-          <Button
-            className="dsm-headChip"
-            variant="outline"
-            size="sm"
-            icon={
-              <span className="dsm-dotSlot">
-                <StateDot state={syncDot} />
-              </span>
-            }
-            aria-haspopup="dialog"
-            aria-expanded={surface === 'sync'}
-            onClick={() => setSurface('sync')}
-          >
-            {syncLabel}
-          </Button>
-        </Hint>
-        <Button
-          className="dsm-headAction"
-          variant="primary"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-expanded={surface === 'import'}
-          onClick={() => setSurface('import')}
-        >
-          {t('import.entry')}
-        </Button>
-        {/*
-          入口写「恢复」而不是「备份」：这一面是"把动过的东西还原回去"的那扇门，写「备份」读起来像
-          "要备份了"。份数只在悬浮提示里说——按钮上带个数字，会让人以为那个数是要处理的东西。
-        */}
-        <Hint
-          text={
-            backupCount === undefined
-              ? undefined
-              : backupCount > 0
-                ? t('backup.entryTip', { count: backupCount })
-                : t('backup.entryTipEmpty')
-          }
-        >
-          <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
-            {t('backup.entryShort')}
-          </Button>
-        </Hint>
-        <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
-          {t('sync.settings.action')}
-        </Button>
-        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'help'} onClick={() => setSurface('help')}>
-          {t('page.help.open')}
-        </Button>
-        {/*
-          刷新的三种样子：读着是「读取中…」，刚读完是「已是最新」（1.5 秒后自动收回），其余是「刷新」。
-          中间那一档是为了把"没变"这件事说出来——宿主缓存命中时这一趟只有几十毫秒。
-
-          摆在最右：左边那几枚各自开一面（导入 / 恢复 / 设置 / 说明），它不打开任何东西、只把当前这一页
-          重读一遍，压在最后一格与那些"门"分开。
-        */}
-        <Button className="dsm-headAction" variant="outline" size="sm" onClick={refreshByHand} disabled={busy}>
-          {t(headerRefreshLabel(busy, refreshed))}
-        </Button>
+        <div className="dsm-headActions">
+          <Hint text={chipReason ?? syncLabel}>
+            <Button
+              className="dsm-headChip"
+              variant="outline"
+              size="sm"
+              icon={<span className="dsm-dotSlot"><StateDot state={syncDot} /></span>}
+              aria-label={syncLabel}
+              aria-haspopup="dialog"
+              aria-expanded={surface === 'sync'}
+              onClick={() => setSurface('sync')}
+            >
+              {headerActionContent(syncLabel, <IconRemoteConnectionOutlineRegular />)}
+            </Button>
+          </Hint>
+          <Hint text={t('import.entry')}>
+            <Button
+              className="dsm-headAction"
+              variant="primary"
+              size="sm"
+              aria-label={t('import.entry')}
+              aria-haspopup="dialog"
+              aria-expanded={surface === 'import'}
+              onClick={() => setSurface('import')}
+            >
+              {headerActionContent(t('import.entry'), <IconUploadOutlineRegular />)}
+            </Button>
+          </Hint>
+          <Hint text={backupCount === undefined ? t('backup.entryShort') : backupCount > 0
+            ? t('backup.entryTip', { count: backupCount }) : t('backup.entryTipEmpty')}>
+            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={t('backup.entryShort')}
+              aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
+              {headerActionContent(t('backup.entryShort'), <IconUnarchiveOutlineRegular />)}
+            </Button>
+          </Hint>
+          <Hint text={t('sync.settings.action')}>
+            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={t('sync.settings.action')}
+              onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
+              {headerActionContent(t('sync.settings.action'), <IconSettingsOutlineRegular />)}
+            </Button>
+          </Hint>
+          <Hint text={t('page.help.open')}>
+            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={t('page.help.open')}
+              aria-haspopup="dialog" aria-expanded={surface === 'help'} onClick={() => setSurface('help')}>
+              {headerActionContent(t('page.help.open'), <IconQuestionOutlineRegular />)}
+            </Button>
+          </Hint>
+          <Hint text={refreshLabel}>
+            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={refreshLabel}
+              onClick={refreshByHand} disabled={busy}>
+              {headerActionContent(refreshLabel, busy ? <IconLoadingOutlineRegular />
+                : refreshed ? <IconCheckOutlineRegular /> : <IconRefreshOutlineRegular />)}
+            </Button>
+          </Hint>
+          <span className="dsm-srOnly" role="status">{refreshed ? refreshLabel : ''}</span>
+        </div>
       </header>
 
       {/*
@@ -737,4 +737,11 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
       </footer>
     </section>
   )
+}
+
+function headerActionContent(label: string, icon: React.ReactElement): React.ReactNode {
+  return <>
+    <span className="dsm-headIcon" aria-hidden="true">{icon}</span>
+    <span className="dsm-headLabel">{label}</span>
+  </>
 }
