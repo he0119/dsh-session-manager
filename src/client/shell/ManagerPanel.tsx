@@ -52,6 +52,15 @@ import { ImportPanel } from '../operations/transfer/ImportPanel.tsx'
 import { useFileDrop } from '../shared/hooks/useFileDrop.ts'
 import { useSessionPicking } from '../shared/ui/sessionList.tsx'
 import { WorkDialog } from '../shared/ui/WorkDialog.tsx'
+import { headerRefreshLabel } from './refreshLabel.ts'
+
+/**
+ * 页头「刷新」按过之后，按钮上那句「已是最新」留多久（毫秒）。
+ *
+ * 1.5 秒：短到不占着这一格、长到看得见。库没变时手动刷新只要几十毫秒（宿主那边指纹对得上就直接交
+ * 上一次的结果，实测日常库 1678 条 59 ms），只把「读取中…」闪一下等于什么都没说。
+ */
+const REFRESH_CONFIRM_MS = 1500
 
 /**
  * 页面获得的注入面：`t` 是**框架 props**（注册时带 `locale: NS` 换来的那一个），`directory` 由
@@ -288,6 +297,32 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
   }, [countBackups])
 
   /**
+   * 刚按过页头「刷新」：按钮上先写「已是最新」再收回（时长见 `REFRESH_CONFIRM_MS` 的说明）。
+   *
+   * 没有这一句，库没变的那一次刷新与"按钮没接上"在屏幕上是同一件事。
+   */
+  const [refreshed, setRefreshed] = React.useState(false)
+  const refreshedTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  React.useEffect(() => () => {
+    if (refreshedTimer.current !== undefined) clearTimeout(refreshedTimer.current)
+  }, [])
+
+  /**
+   * 只有**页头那枚**按下去才算手动刷新。
+   *
+   * 别处也走 `load()`：动作应用之后、面板流报"库变了"之后都靠它重读清单。那些不是用户点的，在按钮上
+   * 写一句"已是最新"会让人以为刚才那一下是他按的，所以确认只挂在这条路上。
+   */
+  const refreshByHand = (): void => {
+    setRefreshed(false)
+    void load().then(() => {
+      setRefreshed(true)
+      if (refreshedTimer.current !== undefined) clearTimeout(refreshedTimer.current)
+      refreshedTimer.current = setTimeout(() => setRefreshed(false), REFRESH_CONFIRM_MS)
+    })
+  }
+
+  /**
    * 就地改清单（见 statePatch.ts）：动作应用之后先让那一行改对，不等整库快照。
    *
    * 写进 `state` 同一个位置，所以它与快照走同一条渲染路径——一份数据，没有"本地副本与快照打架"这回事；
@@ -502,8 +537,12 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
             {t('backup.entryShort')}
           </Button>
         </Hint>
-        <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
-          {busy ? t('loading') : t('page.refresh')}
+        {/*
+          刷新的三种样子：读着是「读取中…」，刚读完是「已是最新」（1.5 秒后自动收回），其余是「刷新」。
+          中间那一档是为了把"没变"这件事说出来——宿主缓存命中时这一趟只有几十毫秒。
+        */}
+        <Button className="dsm-headAction" variant="outline" size="sm" onClick={refreshByHand} disabled={busy}>
+          {t(headerRefreshLabel(busy, refreshed))}
         </Button>
         <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
           {t('sync.settings.action')}
