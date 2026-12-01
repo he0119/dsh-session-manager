@@ -18,6 +18,7 @@
 //
 // 只**向下**：删父 / 迁父会带上子智能体，不向上牵连父——子智能体跟着父走，不是父跟着子走。
 import type { DiscoveredSession } from './library/discovery.ts'
+import { collectSessionFamily } from './session-family.ts'
 
 /** 族里的一条：`root` 是用户点名的那条祖先（这次动作的起点）。 */
 export interface FamilyMember {
@@ -67,36 +68,5 @@ export function loneSubagents(
  * @returns 展开后的整族；同一条会话只出现一次。
  */
 export function familyOf(sessions: readonly DiscoveredSession[], roots: readonly DiscoveredSession[]): FamilyMember[] {
-  // 父 id → 它的直接子们（子会话 header 里的 `parentSession` 是这条边唯一的来源）。
-  const childrenOf = new Map<string, DiscoveredSession[]>()
-  for (const session of sessions) {
-    // 分叉（有父指针、不是子智能体）不在这张表里：它是独立会话，父走了它不走（见文件头）。
-    if (session.header.origin !== 'subagent') continue
-    const parent = session.header.parentSession
-    if (parent === undefined || parent === '' || parent === session.id) continue
-    const siblings = childrenOf.get(parent)
-    if (siblings === undefined) childrenOf.set(parent, [session])
-    else siblings.push(session)
-  }
-
-  const family: FamilyMember[] = []
-  const seen = new Set<string>()
-  for (const root of roots) {
-    if (seen.has(root.id)) continue
-    seen.add(root.id)
-    family.push({ session: root, root })
-    // 一层一层往下展开：`queue` 里是"已经收进来、还没找过孩子"的那些。
-    const queue: DiscoveredSession[] = [root]
-    while (queue.length > 0) {
-      const parent = queue.shift()
-      if (parent === undefined) break
-      for (const child of childrenOf.get(parent.id) ?? []) {
-        if (seen.has(child.id)) continue
-        seen.add(child.id)
-        queue.push(child)
-        family.push({ session: child, root })
-      }
-    }
-  }
-  return family
+  return collectSessionFamily(sessions, roots, (session) => session.header)
 }

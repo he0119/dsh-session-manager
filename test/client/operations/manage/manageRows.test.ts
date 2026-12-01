@@ -7,6 +7,7 @@ import test from 'node:test'
 
 import {
   defaultDir,
+  exportLogBytes,
   foldSubagents,
   groupPickState,
   sessionsInProject,
@@ -19,6 +20,16 @@ const rows = [
   { id: 'c', cwd: '/home/u/dev/alpha', createdAt: 10, bytes: 200 },
   { id: 'd', title: 'delta', createdAt: 40, bytes: 400 },
 ]
+
+test('导出日志估算包含跨项目的子智能体并去重', () => {
+  const sessions = [
+    { id: 'parent', bytes: 100, cwd: '/project-a' },
+    { id: 'child', bytes: 200, cwd: '/project-b', origin: 'subagent', parentSession: 'parent' },
+    { id: 'grandchild', bytes: 300, origin: 'subagent', parentSession: 'child' },
+    { id: 'fork', bytes: 400, parentSession: 'parent' },
+  ]
+  assert.equal(exportLogBytes(sessions, ['parent', 'child']), 600)
+})
 
 test('排序：时间与大小默认从大到小，标题默认 A→Z', () => {
   assert.equal(defaultDir('time'), 'desc')

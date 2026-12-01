@@ -72,6 +72,7 @@ import {
 } from '../../shared/logic/planRows.ts'
 import {
   defaultDir,
+  exportLogBytes,
   foldSubagents,
   groupPickState,
   sessionsInProject,
@@ -189,6 +190,10 @@ export function ManagePanel({
    */
   const [busy, setBusy] = React.useState<'archive' | 'unarchive' | 'export' | null>(null)
   const [exportSelection, setExportSelection] = React.useState<readonly string[] | undefined>(undefined)
+  const estimatedExportLogBytes = React.useMemo(
+    () => exportSelection === undefined ? 0 : exportLogBytes(sessions, exportSelection),
+    [exportSelection, sessions],
+  )
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<string | null>(null)
   /**
@@ -1202,6 +1207,7 @@ export function ManagePanel({
           onCancel={() => setExportSelection(undefined)}
         >
           <p>{t('export.confirmSelection', { count: exportSelection.length })}</p>
+          <p>{t('export.estimatedLogSize', { bytes: formatBytes(estimatedExportLogBytes) })}</p>
           <p className="dsm-hint">{t('export.confirmContents')}</p>
         </ConfirmDialog>
       )}

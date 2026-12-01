@@ -8,6 +8,7 @@
  */
 
 import { sessionLabel } from '../../shared/logic/planRows.ts'
+import { collectSessionFamily } from '../../../shared/session-family.ts'
 
 /** 表头能排的三列。 */
 export type SessionSortKey = 'time' | 'size' | 'title'
@@ -26,6 +27,17 @@ export interface SortableSession {
   readonly lastActiveAt?: number
   readonly bytes: number
   readonly cwd?: string
+}
+
+/** 合计导出范围内的日志字节，包括随父会话导出的子智能体。 */
+export function exportLogBytes<T extends { id: string; bytes: number; origin?: string; parentSession?: string }>(
+  sessions: readonly T[],
+  ids: readonly string[],
+): number {
+  const pickedIds = new Set(ids)
+  const roots = sessions.filter((session) => pickedIds.has(session.id))
+  return collectSessionFamily(sessions, roots, (session) => session)
+    .reduce((bytes, { session }) => bytes + session.bytes, 0)
 }
 
 /** 换个方向时的默认值：时间与大小默认从大到小，标题默认从 A 到 Z。 */
