@@ -970,17 +970,18 @@ export function ManagePanel({
       ))}
 
       <div className="dsm-workbench">
-        <SessionTree
-          t={t}
-          hidden={!showProjectList}
-          total={topLevelTotal}
-          options={projectOptions}
-          value={projectPath}
-          onPick={(path) => setProject?.({ path })}
-          pickState={treePickState}
-          onToggleGroup={toggleProject}
-          loading={state === null}
-        />
+        <div className="dsm-treePane" data-collapsed={!showProjectList} inert={!showProjectList}>
+          <SessionTree
+            t={t}
+            total={topLevelTotal}
+            options={projectOptions}
+            value={projectPath}
+            onPick={(path) => setProject?.({ path })}
+            pickState={treePickState}
+            onToggleGroup={toggleProject}
+            loading={state === null}
+          />
+        </div>
         <div className="dsm-workbenchMain">
           <div className="dsm-card dsm-cardFill">
             <div className="dsm-cardHead">

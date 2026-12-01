@@ -31,7 +31,6 @@ export interface SessionTreePickState {
 
 export interface SessionTreeProps {
   t: Translate
-  hidden: boolean
   /** 整库条数（「全部项目」那一行用）。 */
   total: number
   options: readonly SessionTreeOption[]
@@ -55,7 +54,6 @@ export interface SessionTreeProps {
  */
 export function SessionTree({
   t,
-  hidden,
   total,
   options,
   value,
@@ -71,7 +69,6 @@ export function SessionTree({
     <aside
       id="dsm-tree"
       className="dsm-card dsm-tree"
-      hidden={hidden}
       aria-label={t('list.tree.label')}
     >
       <Input type="search" value={search.query} placeholder={t('list.project.search')} aria-label={t('list.project.search')}

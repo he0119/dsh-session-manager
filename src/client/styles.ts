@@ -606,7 +606,6 @@ export const CSS = `
 .dsm-workbench {
   position: relative;
   display: flex;
-  gap: 16px;
   flex: 1;
   min-height: 0;
   container-type: inline-size;
@@ -622,6 +621,16 @@ export const CSS = `
   min-width: 0;
   min-height: 0;
 }
+/* 外层收窄时裁掉列表，内层保持列宽，项目名在动画中不用重新排版。 */
+.dsm-treePane {
+  display: flex;
+  flex: none;
+  width: 208px;
+  margin-inline-end: 16px;
+  overflow: clip;
+  transition: width 160ms ease-out, margin-inline-end 160ms ease-out;
+}
+.dsm-treePane[data-collapsed='true'] { width: 0; margin-inline-end: 0; }
 .dsm-tree {
   box-sizing: border-box;
   flex: none;
@@ -629,7 +638,6 @@ export const CSS = `
   min-height: 0;
   overflow: hidden;
 }
-.dsm-tree[hidden] { display: none; }
 .dsm-treeToggle { min-width: 0; max-width: min(220px, 100%); }
 .dsm-treeToggle:not(:has(.dsm-projectButtonLabel)) { width: 28px; padding-inline: 0; }
 .dsm-projectButtonLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1570,7 +1578,21 @@ export const CSS = `
 }
 @container dsm-page (max-width: 760px) {
   .dsm-workbench { flex-direction: column; }
-  .dsm-tree { width: 100%; max-height: min(200px, 35%); }
+  .dsm-treePane {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    width: 100%;
+    max-height: min(200px, 35%);
+    margin-inline-end: 0;
+    margin-block-end: 16px;
+    transition: grid-template-rows 160ms ease-out, margin-block-end 160ms ease-out;
+  }
+  .dsm-treePane[data-collapsed='true'] {
+    grid-template-rows: minmax(0, 0fr);
+    width: 100%;
+    margin-block-end: 0;
+  }
+  .dsm-tree { width: 100%; }
 }
 @container (max-width: 1180px) {
   .dsm-inspector {
@@ -1609,6 +1631,7 @@ export const CSS = `
 }
 /* 少动一点：这一层不想要动画时，收起与滑出都当场完成（与轮次标题那条同一个标准）。 */
 @media (prefers-reduced-motion: reduce) {
+  .dsm-treePane,
   .dsm-inspector,
   .dsm-scrim {
     transition: none;

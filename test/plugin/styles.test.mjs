@@ -520,7 +520,11 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
 })
 
 test('项目列表收起时让出空间，详情和批量栏随状态出现', () => {
-  assert.match(ruleBody('.dsm-tree[hidden]'), /display:\s*none/, '项目列表关闭时让出空间')
+  assert.match(ruleBody('.dsm-treePane'), /transition:\s*width [^;]*margin-inline-end/, '宽屏同时过渡列宽与间距')
+  assert.match(ruleBody(".dsm-treePane[data-collapsed='true']"), /width:\s*0;\s*margin-inline-end:\s*0/, '收起后列宽和间距都归零')
+  assert.match(css, /transition:\s*grid-template-rows [^;]*margin-block-end/, '窄屏同时过渡行高与间距')
+  assert.match(css, /\.dsm-treePane\[data-collapsed='true'\]\s*\{\s*grid-template-rows:\s*minmax\(0, 0fr\)/, '窄屏收起后行高归零')
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.dsm-treePane,[^}]*transition:\s*none/, '减少动态效果时立即切换')
   assert.match(ruleBody('.dsm-treeList'), /overflow:\s*auto/, '项目列表独立滚动')
   assert.match(css, /@container dsm-page \(max-width: 760px\)\s*\{\s*\.dsm-workbench\s*\{[^}]*flex-direction:\s*column/, '窄屏时把项目列表放到会话列表上方')
   assert.match(ruleBody(".dsm-inspector[data-empty='true']"), /display:\s*none/, '未打开详情时让出列表空间')
