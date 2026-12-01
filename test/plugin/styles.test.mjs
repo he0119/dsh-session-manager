@@ -495,6 +495,8 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
   const panel = ruleBody('.dsm-inspector')
   assert.match(panel, /width:\s*340px/, '右栏固定 340px，不跟着窗口拉长')
   assert.match(panel, /box-sizing:\s*border-box/, '内边距要算在 340px 里')
+  assert.match(panel, /border-inline-start:\s*1px solid/, '宽屏用细线分隔详情和列表')
+  assert.match(ruleBody('.dsm-inspectorName'), /-webkit-line-clamp:\s*2/, '长标题不会挤掉预览和操作')
   const at = css.indexOf('@container (max-width: 1180px)')
   assert.notEqual(at, -1, '窄屏分档读的是工作台自己的宽度（容器查询），不是窗口宽度')
   const narrow = css.slice(at)

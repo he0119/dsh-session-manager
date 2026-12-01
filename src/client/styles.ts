@@ -724,6 +724,8 @@ export const CSS = `
 .dsm-inspector {
   box-sizing: border-box;
   width: 340px;
+  border-inline-start: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
+  padding-inline-start: 16px;
   flex: none;
   min-height: 0;
   display: flex;
@@ -743,7 +745,19 @@ export const CSS = `
 }
 .dsm-inspectorEmptyTitle { margin: 0; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary, #1f2329); }
 .dsm-inspectorBody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
-.dsm-inspectorName { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.dsm-inspectorHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.dsm-inspectorHeader > button { flex: none; }
+.dsm-inspectorName {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .dsm-inspectorTags { display: flex; flex-wrap: wrap; gap: 6px; }
 /*
  * 开头两轮：一段只读的摘要，不是时间线。每轮一行轮次标签，加「你 / 答」两行；每格最多四行，
@@ -773,6 +787,8 @@ export const CSS = `
   -webkit-line-clamp: 4;
   overflow: hidden;
 }
+.dsm-inspectorFacts > summary { cursor: pointer; font-size: 12px; line-height: 18px; }
+.dsm-inspectorFacts[open] > summary { margin-bottom: 8px; }
 .dsm-facts {
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
@@ -1634,6 +1650,8 @@ export const CSS = `
     z-index: 7;
     width: min(340px, 100%);
     display: flex;
+    padding: 12px 14px;
+    background: var(--dsw-alias-bg-layer-1, #fff);
     /* 关着时挪到右边界之外、不可见但还在版上，滑出去之后才隐藏。 */
     visibility: hidden;
     transform: translateX(100%);
