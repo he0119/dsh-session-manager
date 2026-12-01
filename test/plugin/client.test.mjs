@@ -1435,6 +1435,13 @@ test('客户端产物：页头直接显示同步、导入、备份、刷新、�
   const helpButton = headButtons.find((node) => node.props?.children === 'page.help.open')
   assert.ok(helpButton, '页头有说明入口')
   assert.equal(helpButton.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
+  // 「刷新」压在**最右**：别的几枚各自开一面，它不打开任何东西、只把当前这一页重读一遍，放在末位
+  // 与那些「门」分开。判据看页头里最后一枚按钮是谁，不看中间顺序——那几枚以后怎么排不关它的事。
+  assert.equal(
+    headButtons.at(-1)?.props?.children,
+    'page.refresh',
+    '「刷新」是页头最后一枚按钮',
+  )
 
   // 入口叫「恢复」：这一面是"把动过的东西还原回去"那扇门，写「备份」读起来像要备份了。
   const backupButton = headButtons.find((node) => node.props?.children === 'backup.entryShort')
