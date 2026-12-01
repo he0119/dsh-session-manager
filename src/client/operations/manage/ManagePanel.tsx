@@ -37,7 +37,7 @@
 
 import * as React from 'react'
 
-import { Button, Checkbox, IconChevronDownOutlineRegular, IconPanelLeftOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconPanelLeftOutlineRegular, Input, MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import {
   archiveSessions,
@@ -1039,7 +1039,12 @@ export function ManagePanel({
           {narrowWorkbench && (
             <div className="dsm-projectPaneHead">
               <strong>{t('list.tree.label')}</strong>
-              <Button ref={projectCloseRef} size="sm" onClick={closeProjectOverlay}>{t('list.tree.close')}</Button>
+              <Hint text={t('list.tree.close')}>
+                <Button ref={projectCloseRef} className="dsm-projectPaneClose" size="sm" aria-label={t('list.tree.close')}
+                  onClick={closeProjectOverlay}>
+                  <IconCloseOutlineRegular size={14} aria-hidden="true" />
+                </Button>
+              </Hint>
             </div>
           )}
           <SessionTree

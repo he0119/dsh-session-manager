@@ -128,8 +128,8 @@ export const CSS = `
   }
   .dsm-headLabel { display: none; }
   .dsm-headIcon { display: inline-flex; }
-  .dsm-headIcon > svg { inline-size: 18px; block-size: 18px; }
-  .dsm-headChip .dsm-dotSlot { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; }
+  .dsm-headIcon > svg { inline-size: 14px; block-size: 14px; }
+  .dsm-headChip .dsm-dotSlot { position: absolute; inset-block-start: 6px; inset-inline-end: 4px; }
 }
 .dsm-bulkMenu { position-area: block-start span-inline-start; }
 .dsm-actionMenuItems { display: grid; gap: 6px; padding: 8px; }
@@ -1668,6 +1668,7 @@ export const CSS = `
 .dsm-workbench[data-project-overlay='true'] .dsm-treeRow { min-height: 44px; }
 .dsm-workbench[data-project-overlay='true'] .dsm-treePick { height: 44px; }
 .dsm-projectPaneHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsm-projectPaneHead .dsm-projectPaneClose { inline-size: 36px; block-size: 36px; padding: 0; }
 
 /* 窄列表把项目、大小和时间放在标题下面，保留三个排序入口。 */
 @container dsm-session-list (max-width: 630px) {

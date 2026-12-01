@@ -1329,8 +1329,8 @@ function variantsOf(node, where, path = [], out = []) {
   const next = [...path, ...classes]
   if (isComponentType(node.type)) return variantsOf(renderType(node.type, node.props), where, path, out)
   if (node.type === 'button' && node.props?.['data-variant'] !== undefined) {
-    // 项目列表开关沿用官方代码评审页的透明图标按钮。
-    if (classes.includes('dsm-treeToggle')) return out
+    // 页头次要操作和项目栏开合使用透明按钮，单独核对页头主动作。
+    if (next.includes('dsm-headActions') || classes.includes('dsm-treeToggle') || classes.includes('dsm-projectPaneClose')) return out
     const hit =
       where === 'any'
         ? true
@@ -1369,7 +1369,7 @@ test('客户端产物：卡片级的主动作长在卡片底部的动作行里�
   }
 })
 
-test('客户端产物：除项目列表开关外，官方 Button 不用缺省 ghost', { skip }, () => {
+test('客户端产物：表单和操作行的官方按钮带底色或边框', { skip }, () => {
   // 现象：动作行与卡头 / 工具行里并排的按钮全走官方 `Button` 的**缺省**变体 `ghost`——无边框无底色，
   // 真实 dev GUI 里量到 `border-width: 0px`，鼠标放上去才认得出来是按钮（禁用态还叠加 `opacity: 0.4`，
   // 更像一段灰字）；旁边内建设置页那枚只读的「打开配置文件」反倒是带边框的 `outline`（量到
@@ -1423,6 +1423,7 @@ test('客户端产物：页头直接显示同步、导入、备份、刷新、�
   const chip = headButtons.find((node) => String(node.props?.className ?? '').includes('dsm-headChip'))
   assert.ok(chip, '页头有同步状态（标题右边那枚）')
   assert.equal(chip.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
+  assert.equal(chip.props.children[0]?.props?.className, 'dsm-dotSlot', '状态点不占官方按钮的前置图标位')
   assert.ok(
     headButtons.some((node) => node.props?.['aria-label'] === 'sync.settings.action'),
     '页头有「插件设置」',

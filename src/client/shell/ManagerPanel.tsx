@@ -27,8 +27,8 @@
 import * as React from 'react'
 
 import {
-  Button, IconCheckOutlineRegular, IconLoadingOutlineRegular, IconQuestionOutlineRegular,
-  IconRefreshOutlineRegular, IconRemoteConnectionOutlineRegular, IconSettingsOutlineRegular,
+  Button, IconCheckOutlineRegular, IconGlobeOutlineRegular, IconLoadingOutlineRegular,
+  IconQuestionOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
   IconUnarchiveOutlineRegular, IconUploadOutlineRegular, Modal, StateDot, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
@@ -501,15 +501,14 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
           <Hint text={chipReason ?? syncLabel}>
             <Button
               className="dsm-headChip"
-              variant="outline"
               size="sm"
-              icon={<span className="dsm-dotSlot"><StateDot state={syncDot} /></span>}
               aria-label={syncLabel}
               aria-haspopup="dialog"
               aria-expanded={surface === 'sync'}
               onClick={() => setSurface('sync')}
             >
-              {headerActionContent(syncLabel, <IconRemoteConnectionOutlineRegular />)}
+              <span className="dsm-dotSlot"><StateDot state={syncDot} size={8} /></span>
+              {headerActionContent(syncLabel, <IconGlobeOutlineRegular />)}
             </Button>
           </Hint>
           <Hint text={t('import.entry')}>
@@ -527,25 +526,25 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
           </Hint>
           <Hint text={backupCount === undefined ? t('backup.entryShort') : backupCount > 0
             ? t('backup.entryTip', { count: backupCount }) : t('backup.entryTipEmpty')}>
-            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={t('backup.entryShort')}
+            <Button className="dsm-headAction" size="sm" aria-label={t('backup.entryShort')}
               aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
               {headerActionContent(t('backup.entryShort'), <IconUnarchiveOutlineRegular />)}
             </Button>
           </Hint>
           <Hint text={t('sync.settings.action')}>
-            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={t('sync.settings.action')}
+            <Button className="dsm-headAction" size="sm" aria-label={t('sync.settings.action')}
               onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
               {headerActionContent(t('sync.settings.action'), <IconSettingsOutlineRegular />)}
             </Button>
           </Hint>
           <Hint text={t('page.help.open')}>
-            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={t('page.help.open')}
+            <Button className="dsm-headAction" size="sm" aria-label={t('page.help.open')}
               aria-haspopup="dialog" aria-expanded={surface === 'help'} onClick={() => setSurface('help')}>
               {headerActionContent(t('page.help.open'), <IconQuestionOutlineRegular />)}
             </Button>
           </Hint>
           <Hint text={refreshLabel}>
-            <Button className="dsm-headAction" variant="outline" size="sm" aria-label={refreshLabel}
+            <Button className="dsm-headAction" size="sm" aria-label={refreshLabel}
               onClick={refreshByHand} disabled={busy}>
               {headerActionContent(refreshLabel, busy ? <IconLoadingOutlineRegular />
                 : refreshed ? <IconCheckOutlineRegular /> : <IconRefreshOutlineRegular />)}
