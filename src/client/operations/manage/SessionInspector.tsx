@@ -267,7 +267,7 @@ function SessionInspectorContent({
             )}
           </div>
 
-          <details className="dsm-inspectorFacts">
+          <details open className="dsm-inspectorFacts">
             <summary>{t('manage.detail.facts')}</summary>
             <dl className="dsm-facts">
               <dt>{t('manage.detail.project')}</dt>
