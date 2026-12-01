@@ -987,7 +987,6 @@ export function ManagePanel({
               <Hint text={treeToggleHint}>
                 <Button
                   className="dsm-treeToggle"
-                  variant="toolbar"
                   size="sm"
                   aria-controls="dsm-tree"
                   aria-expanded={showProjectList}

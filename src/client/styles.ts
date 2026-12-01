@@ -631,6 +631,7 @@ export const CSS = `
 }
 .dsm-tree[hidden] { display: none; }
 .dsm-treeToggle { min-width: 0; max-width: min(220px, 100%); }
+.dsm-treeToggle:not(:has(.dsm-projectButtonLabel)) { width: 28px; padding-inline: 0; }
 .dsm-projectButtonLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsm-treeList {
   flex: 1;

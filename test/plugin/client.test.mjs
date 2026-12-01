@@ -1330,6 +1330,8 @@ function variantsOf(node, where, path = [], out = []) {
   const next = [...path, ...classes]
   if (isComponentType(node.type)) return variantsOf(renderType(node.type, node.props), where, path, out)
   if (node.type === 'button' && node.props?.['data-variant'] !== undefined) {
+    // 项目列表开关沿用官方代码评审页的透明图标按钮。
+    if (classes.includes('dsm-treeToggle')) return out
     const hit =
       where === 'any'
         ? true
@@ -1368,15 +1370,13 @@ test('客户端产物：卡片级的主动作长在卡片底部的动作行里�
   }
 })
 
-test('客户端产物：页面上凡是官方 Button 都带边框，没有裸着的（缺省 ghost）', { skip }, () => {
+test('客户端产物：除项目列表开关外，官方 Button 不用缺省 ghost', { skip }, () => {
   // 现象：动作行与卡头 / 工具行里并排的按钮全走官方 `Button` 的**缺省**变体 `ghost`——无边框无底色，
   // 真实 dev GUI 里量到 `border-width: 0px`，鼠标放上去才认得出来是按钮（禁用态还叠加 `opacity: 0.4`，
   // 更像一段灰字）；旁边内建设置页那枚只读的「打开配置文件」反倒是带边框的 `outline`（量到
   // `border: rgba(0, 0, 0, 0.12) 1px`）。
   //
-  // 标准：这一页凡是用官方 `Button` 的地方都给边框——主动作 `primary`、其余 `outline`。唯一一枚
-  // **手写**的文字按钮在例外面：每行标题那一格（`.dsm-rowOpen`）——它是整行的主动作，外观必须跟
-  // 旁边那段字一样，所以颜色、字号、盒子都归本页 CSS 管。
+  // 主动作使用 primary，其余动作按钮使用 outline。项目列表开关的外观另由项目栏用例检查。
   const state = {
     sessionsRoot: '/home/u/.dsh/sessions',
     registryPath: '/home/u/.dsh/registry.json',
@@ -3237,6 +3237,8 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   // 这枚按钮一直在会话列表工具栏上，控制项目栏占不占位置。
   const toggle = recorded.find((node) => String(node.props?.className) === 'dsm-treeToggle')
   assert.ok(toggle, '卡头有项目列表的开关')
+  const toggleButton = recorded.find((node) => node.type === 'button' && node.props?.className === 'dsm-treeToggle')
+  assert.equal(toggleButton?.props['data-variant'], 'ghost', '默认透明底色与官方隐藏列表按钮一致')
   assert.equal(tree.props.hidden, false, '默认展开项目栏')
   assert.equal(toggle.props['aria-expanded'], true)
   assert.equal(toggle.props['aria-label'], 'list.tree.close')
