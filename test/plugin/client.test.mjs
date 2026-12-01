@@ -1330,7 +1330,7 @@ function variantsOf(node, where, path = [], out = []) {
   if (isComponentType(node.type)) return variantsOf(renderType(node.type, node.props), where, path, out)
   if (node.type === 'button' && node.props?.['data-variant'] !== undefined) {
     // 页头次要操作和项目栏开合使用透明按钮，单独核对页头主动作。
-    if (next.includes('dsm-headActions') || classes.includes('dsm-treeToggle') || classes.includes('dsm-projectPaneClose')) return out
+    if (next.includes('dsm-headActions') || classes.includes('dsm-treeToggle') || classes.includes('dsm-paneClose')) return out
     const hit =
       where === 'any'
         ? true

@@ -769,7 +769,9 @@ export const CSS = `
 .dsm-inspectorEmptyTitle { margin: 0; font-size: 14px; font-weight: 500; color: var(--dsw-alias-label-primary, #1f2329); }
 .dsm-inspectorBody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .dsm-inspectorHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.dsm-inspectorHeader > button { flex: none; }
+.dsm-inspectorHeader > .dsm-paneClose, .dsm-projectPaneHead > .dsm-paneClose {
+  flex: none; inline-size: 36px; block-size: 36px; padding: 0;
+}
 .dsm-inspectorName {
   margin: 0;
   font-size: 16px;
@@ -1639,9 +1641,16 @@ export const CSS = `
   position: absolute;
   inset: 0;
   z-index: 8;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
 }
 .dsm-workbench[data-project-overlay='true'] { isolation: isolate; }
+.dsm-workbench[data-project-overlay='true'] .dsm-treePane,
+.dsm-workbench[data-project-overlay='true'] .dsm-inspector[data-empty] {
+  width: min(340px, calc(100% - 36px));
+}
+.dsm-workbench[data-project-overlay='true'] .dsm-projectScrim,
+.dsm-workbench[data-project-overlay='true'] .dsm-scrim {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
+}
 .dsm-workbench[data-project-overlay='true'] .dsm-treePane {
   position: absolute;
   inset-block: 0;
@@ -1650,10 +1659,9 @@ export const CSS = `
   box-sizing: border-box;
   flex-direction: column;
   gap: 10px;
-  width: min(300px, calc(100% - 36px));
   margin: 0;
-  padding: 12px;
-  border-radius: 0 16px 16px 0;
+  border-radius: 0 20px 20px 0;
+  box-shadow: 10px 0 28px color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
   background: var(--dsw-alias-bg-layer-1, #fff);
   visibility: visible;
   transition: transform 160ms ease-out;
@@ -1668,7 +1676,10 @@ export const CSS = `
 .dsm-workbench[data-project-overlay='true'] .dsm-treeRow { min-height: 44px; }
 .dsm-workbench[data-project-overlay='true'] .dsm-treePick { height: 44px; }
 .dsm-projectPaneHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dsm-projectPaneHead .dsm-projectPaneClose { inline-size: 36px; block-size: 36px; padding: 0; }
+.dsm-workbench[data-project-overlay='true'] .dsm-treePane,
+.dsm-workbench[data-project-overlay='true'] .dsm-inspectorPanel { padding: 12px 14px; }
+.dsm-workbench[data-project-overlay='true'] .dsm-inspectorPanel { border-inline-start: 0; }
+.dsm-workbench[data-project-overlay='true'] .dsm-inspectorHeader { align-items: center; }
 
 /* 窄列表把项目、大小和时间放在标题下面，保留三个排序入口。 */
 @container dsm-session-list (max-width: 630px) {

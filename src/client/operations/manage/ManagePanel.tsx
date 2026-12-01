@@ -1038,9 +1038,8 @@ export function ManagePanel({
         >
           {narrowWorkbench && (
             <div className="dsm-projectPaneHead">
-              <strong>{t('list.tree.label')}</strong>
               <Hint text={t('list.tree.close')}>
-                <Button ref={projectCloseRef} className="dsm-projectPaneClose" size="sm" aria-label={t('list.tree.close')}
+                <Button ref={projectCloseRef} className="dsm-paneClose" size="sm" aria-label={t('list.tree.close')}
                   onClick={closeProjectOverlay}>
                   <IconCloseOutlineRegular size={14} aria-hidden="true" />
                 </Button>
