@@ -1635,22 +1635,23 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   assert.ok(text.includes('list.sort.title') && text.includes('manage.hint'), '会话页本体渲染出来了')
   assert.ok(text.includes('migrate.action'), '动作行上多了一枚「迁移」')
 
-  // 平铺表格：组头不在了，每一行自己带「项目」那一格；表头三列可排。
+  // 按工作区分组：组头一行一个工作区（归属不再写进行里），表头三列可排。
   const heads = fresh.mounted.recorded.filter((el) => String(el.props?.className) === 'dsm-groupHead')
-  assert.equal(heads.length, 0, '平铺之后没有组头')
+  assert.equal(heads.length, 2, '两个工作区各一个组头')
+  assert.ok(heads.every((head) => head.props.className === 'dsm-groupHead'), '组头是列表里的一行')
   const rows = fresh.mounted.recorded.filter(
     (el) => typeof el.type === 'string' && String(el.props?.className).includes('dsm-rowManage'),
   )
   assert.equal(rows.length, 4, '四条会话都在列表里')
-  assert.ok(text.includes('工作区甲'), '在册项目用工作区标题填「项目」那一格')
-  // 表头：标题 / 项目 / 大小 / 时间；后三列各有自己的排序按钮（标题那一列也是按钮）
+  assert.ok(text.includes('工作区甲'), '在册项目在组头上写工作区标题')
+  // 表头：标题 / 大小 / 时间；三列各有自己的排序按钮（标题那一列也是按钮）
   const tableHead = fresh.mounted.recorded.find((el) => String(el.props?.className) === 'dsm-tableHead')
   assert.ok(tableHead, '平铺的表有一个表头')
   const sortButtons = elementsOf(tableHead).filter((el) =>
     String(el.props?.className ?? '').split(/\s+/).includes('dsm-sort'),
   )
   assert.equal(sortButtons.length, 3, '标题 / 大小 / 时间三列都能点着排')
-  assert.ok(strings(tableHead).includes('list.project.column'), '表头里有一列叫「项目」')
+  assert.equal(strings(tableHead).includes('list.project.column'), false, '「项目」不再是一列：它在组头上')
   // 项目树：平铺之后整组处理走"在左栏选一个项目 → 全选"，它代替了组头
   const tree = fresh.mounted.recorded.find((el) => String(el.props?.className ?? '').split(/\s+/).includes('dsm-tree'))
   assert.ok(tree, '左边有项目栏')
@@ -1777,23 +1778,23 @@ test('客户端产物：「会话」页把侧边栏看不见的那三类标出�
   tagged('tag.blank', 'tag.blankTip')
   tagged('tag.archived', 'tag.archivedTip')
   tagged('tag.live', 'tag.liveTip')
-  // 平铺之后归属进了一枚自己的格子（组头没了）：在册项目写工作区标题，没登记的写路径。
+  // 归属写在组头上：在册项目写工作区标题，没登记的写路径。
   const heads = recorded.filter((node) => String(node.props?.className) === 'dsm-groupHead')
-  assert.equal(heads.length, 0, '平铺之后没有组头')
+  assert.ok(heads.length > 0, '按工作区分组：组头在')
   assert.ok(text.includes('工作区甲'), '在册项目的那一格写工作区标题')
   assert.ok(text.includes('/home/u/dev/beta'), '没登记的项目写着路径')
   const manageRows = recorded.filter(
     (node) => String(node.props?.className).includes('dsm-rowManage'),
   )
-  // 七个格子：勾选框 / 标记 / 折叠标记 / 标题 / 项目 / 字节 / 时间。
+  // 六个格子：勾选框 / 标记 / 折叠标记 / 标题 / 字节 / 时间（归属在组头上，不再占一列）。
   // 数的是**元素**：JSX 里条件为假时会留一个 false 在 children 里。
   const cells = (Array.isArray(manageRows[0].props.children) ? manageRows[0].props.children : []).filter(
     (child) => child !== null && typeof child === 'object',
   )
   assert.equal(
     cells.length,
-    7,
-    '行里七个格子（勾选框 / 标记 / 折叠标记 / 标题 / 项目 / 字节 / 时间）：折叠标记那一列留着，父行与普通行的标题才落在同一个左缘上',
+    6,
+    '行里六个格子（勾选框 / 标记 / 折叠标记 / 标题 / 字节 / 时间）：折叠标记那一列留着，父行与普通行的标题才落在同一个左缘上',
   )
   // 子智能体**不是**「未分组」：它确实没在册，但侧边栏把它嵌在父会话下面，从来不放进那一组。
   // 这条以前是反的（判据只看"有没有认领"），所以两行都钉住。
@@ -1936,11 +1937,13 @@ test('客户端产物：「会话」页把子智能体折在父会话下面，�
     strings(statusLine).some((text) => text.includes('page.count.sessions:{"count":4}')),
     '状态栏数的是顶层会话（p1 / lone / f1 / x1 四条），不是六条',
   )
-  // 平铺之后没有组头
+  // 按工作区分组：组头在，但子智能体不会因此多出一组（它们跟着父会话走）
+  const groupHeads = mounted.recorded.filter((node) => String(node.props?.className) === 'dsm-groupHead')
+  assert.ok(groupHeads.length > 0, '会话页按工作区画组头')
   assert.equal(
-    mounted.recorded.filter((node) => String(node.props?.className) === 'dsm-groupHead').length,
+    mounted.recorded.filter((node) => String(node.props?.className) === 'dsm-groupTools').length,
     0,
-    '会话页不再画组头',
+    '没有「全部收起 / 全部展开」那一行：折叠开关就在每个组头上',
   )
 })
 
@@ -3188,8 +3191,8 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.deepEqual(rowIds, ['a-2', 'b-1'], '筛「空白」之后跨两个项目的两条都在')
   assert.equal(
     recorded.filter((node) => String(node.props?.className) === 'dsm-groupHead').length,
-    0,
-    '组头不画了',
+    2,
+    '筛完之后剩下的两条分别属于两个工作区，各一个组头',
   )
   assert.equal(
     recorded.filter((node) => String(node.props?.className) === 'dsm-groupTools').length,
@@ -3216,15 +3219,15 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
     '每一行右端的条数（全部 / 工作区甲 / 未登记目录）',
   )
   assert.equal(treeRows[0].props['data-selected'], 'true', '默认选中「全部项目」')
-  // 每个项目行都有一枚整组勾选框（全部项目那一行没有：全选由卡头那一对负责）
-  assert.equal(namedElements(recorded, 'GroupCheckbox').length, 2, '两个项目各一枚整组勾选框')
+  // 整组勾选只在列表的组头上（菜单里不再有第二处）：「全部项目」那一行没有，全选由卡头那一对负责。
+  assert.equal(namedElements(recorded, 'GroupCheckbox').length, 2, '两个工作区各一枚整组勾选框')
   assert.ok(
     namedElements(recorded, 'GroupCheckbox').every((node) => String(node.props.label).startsWith('list.selectGroup')),
-    '勾选框的无障碍名字点名这个项目',
+    '勾选框的无障碍名字点名这个工作区',
   )
 
-  // 每一行的「项目」那一格：在册项目用工作区标题，没登记的目录用路径
-  assert.ok(text.includes('工作区甲'), '在册项目那一格写工作区标题')
+  // 归属写在组头上：在册项目用工作区标题，没登记的目录用路径
+  assert.ok(text.includes('工作区甲'), '在册项目在组头上写工作区标题')
   assert.ok(text.includes('/home/u/dev/beta'), '没登记的目录那一格写路径')
   assert.ok(text.includes('list.shown:{"shown":2,"total":4}'), '筛过之后报"显示 2 / 4 条"')
   // 卡头这枚开关只在窄屏出现（CSS 藏起来），它是项目栏收成浮层之后唯一的入口

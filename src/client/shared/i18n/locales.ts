@@ -255,6 +255,10 @@ export const zh = {
   // ---- 会话（逐条管理：归档 / 重算名称 / 迁移 / 删除） ----
   'manage.title': '会话库',
   'manage.hint': '包含侧边栏未显示的会话。',
+  // 列表按工作区分组：组头那一行（三角 + 名字 + 条数）。
+  'manage.group.expand': '展开「{name}」这一组会话',
+  'manage.group.collapse': '收起「{name}」这一组会话',
+  'manage.group.count': '{count} 条',
   'manage.archive.unavailable':
     '这个宿主没有归档能力（只有 Web profile 才有），删除不受影响。',
   'manage.archive.action': '归档所选',
@@ -998,6 +1002,9 @@ export const en: LocaleDictOf<typeof NS> = {
 
   'manage.title': 'Session library',
   'manage.hint': 'Includes sessions hidden from the sidebar.',
+  'manage.group.expand': 'Expand the sessions in {name}',
+  'manage.group.collapse': 'Collapse the sessions in {name}',
+  'manage.group.count': '{count}',
   'manage.archive.unavailable':
     'This host cannot archive (Web profile only); deleting still works.',
   'manage.archive.action': 'Archive selected',

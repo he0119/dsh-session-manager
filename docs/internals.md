@@ -240,8 +240,8 @@
 ## 列表、筛选与分组
 
 - [列整库的分页按目录分组](../.agents/notes/implemented/architecture/2026-09-27-group-by-directory-not-workspace.md)：
-  分组键是 `cwd`，工作区名称只是路径的标签。今天还分组的是「传输」页与同步预览；「会话」页改成平铺
-  表格（项目是一列）+ 左侧项目树（项目与筛选、整组勾选），见
+  分组键是 `cwd`，工作区名称只是路径的标签。分组的地方是「传输」页、同步预览，以及「会话」页的列表
+  （组头可折叠，归属写在组头上、不占行内一格）。见
   [全宽工作台那篇](../.agents/notes/implemented/architecture/2026-11-12-session-page-is-a-full-width-workbench.md)。
 - [「未分组」就是外壳那一组](../.agents/notes/implemented/bug-fix/2026-09-28-ungrouped-means-the-sidebar-group.md)：
   一个名字一个定义，三处读同一个结论。
@@ -259,7 +259,8 @@
 - [筛选按「它是什么」判](../.agents/notes/implemented/architecture/2026-09-28-filters-read-facts-not-labels.md)：
   读原始事实，不读 `hidden`；「未分组」是唯一例外。
 - [折叠只改「画不画」](../.agents/notes/implemented/architecture/2026-09-28-collapsing-changes-only-the-drawing.md)：
-  收起来的是显示，不是「算不算」。这条现在作用于「传输」页：会话页平铺之后没有组头与折叠。
+  收起来的是显示，不是「算不算」。这条现在作用于「传输」页与「会话」页的列表组头：折起来的行照样算在
+  全选与「显示 N / M 条」里。
 - [两级在一眼之内分得开](../.agents/notes/implemented/architecture/2026-09-27-two-levels-in-one-glance.md)：
   底色 / 缩进 / 字号 / 图形四层。
 - [标题来自日志事件，id 退到悬浮提示](../.agents/notes/implemented/architecture/2026-09-27-session-title-comes-from-an-event.md)：

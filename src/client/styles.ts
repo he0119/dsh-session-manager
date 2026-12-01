@@ -402,12 +402,62 @@ export const CSS = `
  * 表头：列的说明，跟列表一起滚，但贴在框顶。必须不透明——滚过去的行不能从它背后透出来。
  * 列宽与 .dsm-rowManage 逐字一致，两处改一处就会错位。
  */
+/*
+ * 组头：一行一个工作区。三角在最前（树的惯例：左缘那个位置回答「这一组能不能折」），后面是整组勾选框、
+ * 名字与条数；条数靠右（margin-left: auto），与下面那几列右对齐的数字落在同一边。
+ *
+ * 它是**列表里的一行**，不是表格的一列：整行吃满宽度，不参与下面那套 grid 列。
+ */
+.dsm-groupHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 4%, transparent);
+  color: var(--dsw-alias-label-secondary, #646a73);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsm-groupCaret {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.dsm-groupCaret:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 10%, transparent);
+  color: var(--dsw-alias-label-primary, #1f2329);
+}
+.dsm-groupCaret:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #3370ff); outline-offset: 1px; }
+.dsm-groupCaret .dsm-chevron { transition: transform 120ms linear; }
+.dsm-groupCaret[aria-expanded='false'] .dsm-chevron { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .dsm-groupCaret .dsm-chevron { transition: none; }
+}
+.dsm-groupCheck { flex: none; display: flex; align-items: center; width: 14px; }
+.dsm-groupName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #1f2329);
+}
+.dsm-groupCount { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 .dsm-tableHead {
   position: sticky;
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: 24px 16px 24px minmax(120px, 1.4fr) 168px 84px 120px;
+  grid-template-columns: 24px 16px 24px minmax(120px, 1.4fr) 84px 120px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -445,11 +495,12 @@ export const CSS = `
   cursor: pointer;
 }
 .dsm-row:last-child { border-bottom: none; }
-/* 「会话」页那一行：勾选框、图形标记、标题与标签、项目、字节、时间（六列，与表头逐列对齐）。 */
-.dsm-rowManage { grid-template-columns: 24px 16px 24px minmax(120px, 1.4fr) 168px 84px 120px; }
+/*
+ * 「会话」页那一行：勾选框、图形标记、折叠标记、标题与标签、字节、时间（六列，与表头逐列对齐）。
+ * 归属那一列不在这里了——它挪到了组头上（一个工作区一个组头），行里再写一遍是白占标题的宽度。
+ */
+.dsm-rowManage { grid-template-columns: 24px 16px 24px minmax(120px, 1.4fr) 84px 120px; }
 .dsm-rowManage > .dsm-meta { text-align: right; }
-/* 「项目」那一格是文字，不跟着数字右对齐：它与表头一起从左边读。 */
-.dsm-rowManage > .dsm-owner { text-align: left; }
 /* 计划清单里那一行没有勾选框（清单不是勾选面），于是少一列，且它不可点。 */
 .dsm-rowPlan {
   grid-template-columns: 16px minmax(120px, 1.4fr) auto auto;
@@ -650,13 +701,6 @@ export const CSS = `
 .dsm-treeRow[data-selected='true'] {
   background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 12%, transparent);
 }
-/*
- * 行上的整组勾选框：平时收起，悬停 / 键盘落在这一行时出现；已经勾了（含勾了一半）就一直显形——
- * 否则"我勾了两条"这件事在静止状态下看不见。
- */
-.dsm-treeCheck { flex: none; width: 14px; display: flex; align-items: center; opacity: 0; }
-.dsm-treeRow:hover .dsm-treeCheck, .dsm-treeRow:focus-within .dsm-treeCheck { opacity: 1; }
-.dsm-treeCheck:has(input:checked), .dsm-treeCheck:has(input:indeterminate) { opacity: 1; }
 /*
  * 名字与条数是同一个按钮：点整行就是"只看这个项目"。勾选框是它的兄弟节点，不是它的子节点——
  * 按钮里套 checkbox 是非法嵌套，点勾选框也会被读成"选了项目"。

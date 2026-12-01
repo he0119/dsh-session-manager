@@ -79,6 +79,7 @@ import {
   type GroupPickState,
   type SessionSortKey,
 } from './manageRows.ts'
+import { groupInOrder, toggleCollapsed } from './listGroups.ts'
 import { describeRetitle, type RetitleNotes } from '../retitle/retitleNotes.ts'
 import { dismissRun, startRun } from './runJob.ts'
 import {
@@ -90,12 +91,14 @@ import {
   SessionFilterSummary,
   SessionSearch,
   SessionStaticRow,
+  GroupCheckbox,
   formatBytes,
   totalBytes,
   useSessionFilter,
   useSessionPicking,
   type RowSession,
 } from '../../shared/ui/sessionList.tsx'
+import { ChevronIcon } from '../../shared/ui/icons.tsx'
 import { remoteLibrary, type RemoteLibraryState } from '../sync/remoteLibrary.ts'
 import { patchArchived, patchMoved, patchRemoved, patchTitles } from './statePatch.ts'
 import { strandedReasonsText } from './migrateResult.ts'
@@ -407,7 +410,6 @@ export function ManagePanel({
           variant="manage"
           checked={picked.includes(session.id)}
           onToggle={() => picking.toggle(session)}
-          owner={projectNameOf(session)}
           note={parentElsewhereOf(session)}
           locked={picking.lockOf(session)}
           depth={depth}
@@ -449,6 +451,14 @@ export function ManagePanel({
    * 右栏那一条：按 id 从**整库**里取，不按 `listed` 取——换了项目或筛选之后，右栏不该自己关掉；
    * 会话被删掉时它自然变成 `null`，右栏回到提示。
    */
+  /**
+   * 收起着的那几组（按 `groupKey()` 记）。空集 = 全部展开，也就是默认：先看见内容，想清静再收起来。
+   *
+   * 用 `new Set()` 起头而不是惰性初始化的函数：界面冒烟把初始值原样当状态用，函数会被当成集合本身。
+   */
+  const [collapsedGroups, setCollapsedGroups] = React.useState<ReadonlySet<string>>(new Set<string>())
+  /** 眼下列出来的那些按工作区聚成几组：组头那一下是展开 / 收起，不改变「列出来了哪些」。 */
+  const listedGroups = React.useMemo(() => groupInOrder(folded.roots), [folded.roots])
   const inspected = detail.id === null ? null : sessions.find((session) => session.id === detail.id) ?? null
   const inspectedProject = inspected === null ? '' : projectNameOf(inspected)
   const inspectedParent =
@@ -973,8 +983,6 @@ export function ManagePanel({
                 options={projectOptions}
                 value={projectPath}
                 onPick={(path) => setProject?.({ path })}
-                pickState={treePickState}
-                onToggleGroup={toggleProject}
                 loading={state === null}
               />
               <SessionSearch filter={filter} t={t} />
@@ -1021,7 +1029,6 @@ export function ManagePanel({
                     {sortArrow('title')}
                   </button>
                 </Hint>
-                <span className="dsm-sortStatic">{t('list.project.column')}</span>
                 <Hint text={t('list.sort.tip')} side="top">
                   <button type="button" className="dsm-sort dsm-sortNum" onClick={() => toggleSort('size')}>
                     {t('list.sort.size')}
@@ -1043,7 +1050,51 @@ export function ManagePanel({
               ) : listed.length === 0 ? (
                 <SessionListEmpty text={t('list.noMatch')} />
               ) : (
-                renderRows(folded.roots, 0)
+                listedGroups.map((group) => {
+                  const collapsed = collapsedGroups.has(group.key)
+                  const first = group.rows[0]
+                  const name = first === undefined ? t('list.noCwdGroup') : projectNameOf(first)
+                  const pick = treePickState(group.path)
+                  return (
+                    <React.Fragment key={group.key}>
+                      {/*
+                        组头：一行一个工作区。三角在最前（树的惯例：左缘那个位置回答「这一组能不能折」），
+                        后面跟着整组勾选框、名字与条数；名字右边那一段是路径的悬浮提示。
+                      */}
+                      <div className="dsm-groupHead">
+                        <button
+                          type="button"
+                          className="dsm-groupCaret"
+                          aria-expanded={!collapsed}
+                          aria-label={t(collapsed ? 'manage.group.expand' : 'manage.group.collapse', {
+                            name,
+                            count: group.rows.length,
+                          })}
+                          onClick={() => setCollapsedGroups((current) => toggleCollapsed(current, group.key))}
+                        >
+                          <ChevronIcon />
+                        </button>
+                        {pick.available ? (
+                          <span className="dsm-groupCheck">
+                            <GroupCheckbox
+                              checked={pick.checked}
+                              indeterminate={pick.indeterminate}
+                              label={t('list.selectGroup', { name })}
+                              onToggle={() => toggleProject(group.path)}
+                            />
+                          </span>
+                        ) : (
+                          <span className="dsm-groupCheck" />
+                        )}
+                        <Hint text={group.path === '' ? undefined : group.path} side="top">
+                          <span className="dsm-groupName">{name}</span>
+                        </Hint>
+                        <span className="dsm-groupCount">{t('manage.group.count', { count: group.rows.length })}</span>
+                      </div>
+                      {!collapsed && renderRows(group.rows, 0)}
+                    </React.Fragment>
+                  )
+                })
               )}
             </SessionListBox>
 

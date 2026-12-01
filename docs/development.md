@@ -413,7 +413,8 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | 文件 | 职责 |
 | --- | --- |
 | `src/client/operations/manage/ManagePanel.tsx` | 「会话」这一页的主体：左边项目树、右边详情、上面动作行。动作行挂着归档 / 取消归档 / 重新生成名称 / 迁移 / 删除，**迁移那一路也在这个文件里**：目标目录字段、预览与应用都在它自己的确认弹窗中，没有单独的迁移页。 |
-| `src/client/operations/manage/SessionTree.tsx` | 「会话」页左栏（项目树 + 筛选标签 + 行上整组勾选；宽屏左栏 / 窄屏浮动面板是同一份 DOM）。 |
+| `src/client/operations/manage/SessionTree.tsx` | 卡头那颗「项目」菜单：搜索、选一个项目只看它（整组勾选不在这里，跟着列表的组头走）。 |
+| `src/client/operations/manage/listGroups.ts` | 列表按工作区分组与折叠判据：组与组内的先后、收起哪几个（`test/client/operations/manage/list-groups.test.ts` 钉住）。 |
 | `src/client/operations/manage/SessionInspector.tsx` | 「会话」页右栏（标题、标签、项目 / 目录 / 时间 / 大小 / id，打开完整内容、归档、勾选三枚动作；宽屏右栏 / 窄屏浮动面板是同一份 DOM）。 |
 | `src/client/operations/manage/manageRows.ts` | 平铺表的筛 / 排与项目行勾选状态（`sessionsInProject` / `sortSessions` / `groupPickState`，`test/client/operations/manage/manageRows.test.ts` 钉住）。 |
 | `src/client/operations/manage/sessionFilter.ts` | 背后的筛选与搜索判据。 |

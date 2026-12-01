@@ -530,7 +530,7 @@ test('项目菜单按需展开，详情和批量栏随状态出现', () => {
 
 test('平铺表的表头与行用同一套列宽', () => {
   // 表头与行是两条独立的 grid 声明（一条在 .dsm-tableHead、一条在 .dsm-rowManage），列宽写错一处
-  // 不会报错，只会让"项目"与"时间"两列错开几个像素——真实 dev GUI 里看着像表格串了行。列宽是设计，
+  // 不会报错，只会让"字节"与"时间"两列错开几个像素——真实 dev GUI 里看着像表格串了行。列宽是设计，
   // 所以这里把六个值写死；改设计就要同一次改这条断言与 docs/design.md。
   const columns = (body) => {
     const hit = /grid-template-columns:\s*([^;]+);/.exec(body ?? '')
@@ -538,9 +538,10 @@ test('平铺表的表头与行用同一套列宽', () => {
   }
   const head = columns(ruleBody('.dsm-tableHead'))
   const row = columns(ruleBody('.dsm-rowManage'))
-  // 七个值：勾选框 / 图形标记 / 折叠标记 / 标题 / 项目 / 字节 / 时间。折叠标记那一列是给子智能体折叠
+  // 六个值：勾选框 / 图形标记 / 折叠标记 / 标题 / 字节 / 时间。折叠标记那一列是给子智能体折叠
   // 用的（没有子智能体的行里是空的），它在表头里是一个空占位——少了它父行的标题会比别的行右移一截。
-  assert.equal(head, '24px 16px 24px minmax(120px, 1.4fr) 168px 84px 120px')
+  // 归属那一列不在表里了：它挪到了组头上，行里再写一遍是白占标题的宽度。
+  assert.equal(head, '24px 16px 24px minmax(120px, 1.4fr) 84px 120px')
   assert.equal(row, head, '表头与行的列宽必须逐字相同（两处改一处就会错位）')
 })
 
@@ -786,11 +787,21 @@ test('说明页 FAQ 的答案不被挤成零宽：那一栏是单列网格', () 
   )
 })
 
-test('分组列表那一套（组头、折叠开关、组内缩进）跟着导出清单一起去掉了', () => {
-  // 为什么钉它：去掉页签之后导出清单是一张自己的列表（组头、折叠、组内缩进都各有一份），而那一层
-  // 正是第二处勾选框。导出改成"按下去就打包"之后它没有消费者了，别让这些规则以别的名字回来。
-  for (const selector of ['.dsm-groupHead', '.dsm-groupToggle', '.dsm-groupTools', '.dsm-groupPick']) {
-    assert.equal(ruleBody(selector), null, `${selector} 该删掉：列表不分组，导出清单也不在了`)
+test('列表的组头：三角在最前，折起来只把行收起来', () => {
+  // 「会话」页按工作区分组，组头一行一个工作区：三角在最前（树的惯例），后面是整组勾选框、名字与条数。
+  const head = ruleBody('.dsm-groupHead')
+  assert.notEqual(head, null, '找不到 .dsm-groupHead 规则')
+  assert.match(head, /display:\s*flex/, '组头是一行横向的东西，不是表格里的一列')
+  assert.match(ruleBody('.dsm-groupCaret') ?? '', /cursor:\s*pointer/, '三角可点')
+  assert.match(
+    ruleBody(".dsm-groupCaret[aria-expanded='false'] .dsm-chevron") ?? '',
+    /rotate\(-90deg\)/,
+    '收起时三角朝右（同一个图标转 90 度，不换图标）',
+  )
+  // 这两样不该回来：折叠工具栏（「全部收起 / 全部展开」那一行）与组内另起一层勾选框。
+  // 开关就一枚三角，勾选框跟着组头走——多一层就多一处"勾的是哪些"要解释。
+  for (const selector of ['.dsm-groupToggle', '.dsm-groupTools', '.dsm-groupPick']) {
+    assert.equal(ruleBody(selector), null, `${selector} 不该回来`)
   }
 })
 
