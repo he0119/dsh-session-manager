@@ -123,7 +123,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
   const [focusId, setFocusId] = React.useState<string | undefined>(undefined)
 
   /**
-   * 重数一遍备份份数（状态栏那枚入口上的数字）。
+   * 重数一遍备份份数（页头「恢复」那枚入口的悬浮提示里说的数）。
    *
    * 只读一次目录（`GET /backups` 与备份清单同一份来源）。三类写操作都会留一份备份，所以它在这些时刻
    * 各读一次：页面挂上、手动刷新、以及任何一面关掉之后（那时刚做完的动作已经写入磁盘）。
@@ -182,9 +182,10 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
   /** 那条连接报的错（连不上、扫库失败），宿主原话；渲染时套进「刚才那件事没成：…」那一句。 */
   const [error, setError] = React.useState<string | null>(null)
   /**
-   * 有几份备份（状态栏那枚入口上的数字）。
+   * 有几份备份（页头「恢复」那枚入口的悬浮提示）。
    *
-   * `undefined` = 还没读到。它只决定那枚按钮要不要带数字，读失败就照旧只写名字——比画一个"0 份"诚实
+   * `undefined` = 还没读到，那时不挂提示。数字**不上按钮**：入口要说的是一件事（去那里回滚 / 恢复），
+   * 份数跟着按钮走只会让人以为这个数是要处理的东西。读失败也照旧不挂——比画一个"0 份"诚实
    * （一次目录列举，`/backups` 只读，与备份清单同一份来源）。用 `undefined` 而不是 `null` 起头：冒烟
    * 示例数据按顺序把种子发给 null 状态，这里插一个 null 会让「会话」页后面那些整体错一格。
    */
@@ -484,9 +485,23 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
         >
           {t('import.entry')}
         </Button>
-        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
-          {backupCount !== undefined && backupCount > 0 ? t('backup.entry', { count: backupCount }) : t('backup.entryShort')}
-        </Button>
+        {/*
+          入口写「恢复」而不是「备份」：这一面是"把动过的东西还原回去"的那扇门，写「备份」读起来像
+          "要备份了"。份数只在悬浮提示里说——按钮上带个数字，会让人以为那个数是要处理的东西。
+        */}
+        <Hint
+          text={
+            backupCount === undefined
+              ? undefined
+              : backupCount > 0
+                ? t('backup.entryTip', { count: backupCount })
+                : t('backup.entryTipEmpty')
+          }
+        >
+          <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
+            {t('backup.entryShort')}
+          </Button>
+        </Hint>
         <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
           {busy ? t('loading') : t('page.refresh')}
         </Button>

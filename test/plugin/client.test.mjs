@@ -1432,7 +1432,14 @@ test('客户端产物：页头直接显示同步、导入、备份、刷新、�
   assert.ok(helpButton, '页头有说明入口')
   assert.equal(helpButton.props['aria-haspopup'], 'dialog', '它开的是一个弹窗')
 
-  assert.ok(headButtons.some((node) => node.props?.children === 'backup.entryShort'), '页头有备份入口')
+  // 入口叫「恢复」：这一面是"把动过的东西还原回去"那扇门，写「备份」读起来像要备份了。
+  const backupButton = headButtons.find((node) => node.props?.children === 'backup.entryShort')
+  assert.ok(backupButton, '页头有「恢复」入口')
+  // 份数不上按钮：按钮的文案就是那一枚键，不带任何参数。份数只在悬浮提示里说。
+  assert.ok(
+    headButtons.every((node) => !String(node.props?.children ?? '').includes('"count"')),
+    '入口上不带份数',
+  )
   assert.equal(headButtons.find((node) => node.props?.children === 'import.entry')?.props['data-variant'], 'primary')
   assert.ok(headButtons.every((node) => node.props.popoverTarget === undefined), '页头操作可以直接点击')
 

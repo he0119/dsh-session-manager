@@ -219,8 +219,9 @@ export const zh = {
   // ---- 备份与回滚 ----
   'backup.title': '备份与回滚',
   // 状态栏那枚入口带份数时说的那句（0 份时只写名字，见 ManagerPanel）。
-  'backup.entry': '备份（{count}）',
-  'backup.entryShort': '备份',
+  'backup.entryShort': '恢复',
+  'backup.entryTip': '备份与回滚：现在有 {count} 份备份，回滚或恢复都在这一面里选。',
+  'backup.entryTipEmpty': '备份与回滚：还没有备份，这一面会把写过的操作留下的备份列出来。',
   // 删除 / 迁移之后提示里那枚「撤销」：它开的是备份与回滚那面，并且直接摆出这份备份的回滚确认。
   'undo.action': '撤销',
   'undo.tip': '把这次动过的会话搬回去：打开这份备份的回滚确认',
@@ -962,8 +963,9 @@ export const en: LocaleDictOf<typeof NS> = {
   'problems.title': 'Problems',
 
   'backup.title': 'Backups & rollback',
-  'backup.entry': 'Backups ({count})',
-  'backup.entryShort': 'Backups',
+  'backup.entryShort': 'Restore',
+  'backup.entryTip': 'Backups: {count} so far — roll one back or restore from it here.',
+  'backup.entryTipEmpty': 'Backups: none yet. This is where the backups written by past operations show up.',
   'undo.action': 'Undo',
   'undo.tip': 'Move the sessions this run touched back: open the rollback confirm for that backup',
   'backup.hint': 'Every migration, import and delete leaves a byte-level backup first; Roll back and Restore put it back.',
