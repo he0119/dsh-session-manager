@@ -13,7 +13,7 @@
 
 import * as React from 'react'
 
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconCloseOutlineRegular, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { Hint } from '../../shared/ui/Hint.tsx'
 
@@ -206,9 +206,11 @@ function SessionInspectorContent({
           <Hint text={label.tip}>
             <h3 className="dsm-inspectorName" tabIndex={0}>{label.text}</h3>
           </Hint>
-          <Button variant="outline" size="sm" onClick={onClose}>
-            {t('close')}
-          </Button>
+          <Hint text={t('close')}>
+            <Button className="dsm-paneClose" size="sm" aria-label={t('close')} onClick={onClose}>
+              <IconCloseOutlineRegular size={14} aria-hidden="true" />
+            </Button>
+          </Hint>
         </div>
       )}
 
