@@ -26,6 +26,7 @@ import { previewTurns, type PreviewTurn } from '../transcript/preview.ts'
 import type { RemoteLibraryState } from '../sync/remoteLibrary.ts'
 import { remoteRowsOf, type RemoteNote } from '../sync/remoteRows.ts'
 import { formatBytes, formatTime, sessionTags, type RowSession } from '../../shared/ui/sessionList.tsx'
+import { generationsText } from './generationText.ts'
 
 /** 右栏开头那一段的取数状态。`id` 与当前会话不同时说明还在等新的那一条。 */
 interface PreviewState {
@@ -274,7 +275,7 @@ export function SessionInspector({
             {session.version !== undefined && (
               <>
                 <dt>{t('manage.detail.format')}</dt>
-                <dd>{t('manage.detail.formatGeneration', { version: session.version, generations: fileCount ?? 1 })}</dd>
+                <dd>{generationsText(session, t)}</dd>
               </>
             )}
             {remote.status !== 'off' && (

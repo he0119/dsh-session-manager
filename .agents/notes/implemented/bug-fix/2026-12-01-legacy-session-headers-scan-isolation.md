@@ -23,7 +23,8 @@ v0 代次日志，它的首行没有 `isSeeded`（那一代用 `seedLength` 表�
   其余已知字段照原样带上（见 `src/shared/library/discovery.ts` 的 `parseSessionHeader()`）。
 - 兜错的粒度降到**会话**：一个会话目录读不动只丢那一条，同项目目录的邻居照旧列出。
 - 扫描结果带上这条会话**最高**那一代的版本号（`DiscoveredSession.version`），`/state` 原样转给界面；
-  「会话」页每一行挂一枚 `vN` 标签，右栏「日志格式」说第几代、一共留了几代。
+  「会话」页每一行挂一枚 `vN` 标签，右栏「日志格式」把目录里留着的**那几代逐个列出来**（`v3、v4（读 v4）`）。
+  不写"共 2 代"：代次差的是事件词表，说个数看不出是哪两代，也看不出宿主读的哪一份。
 
 ## Alternatives considered
 

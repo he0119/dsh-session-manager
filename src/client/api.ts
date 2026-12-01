@@ -67,6 +67,8 @@ export interface SessionSummary {
    * 时不显示版本标签——不在界面上替宿主猜它是第几代。
    */
   version?: number
+  /** 目录里实际躺着哪几代（升序）。缺字段（旧宿主）时退回只显示 `version` 那一代。 */
+  generations?: number[]
 }
 
 /** 界面上一个工作区。 */

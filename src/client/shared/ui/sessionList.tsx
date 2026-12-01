@@ -46,6 +46,8 @@ export interface RowSession extends SessionFacts {
   readonly bytes: number
   /** 日志格式代次（最高那一代，见 `SessionSummary.version`）；缺字段 = 这个宿主没报，不显示标签。 */
   readonly version?: number
+  /** 目录里实际躺着哪几代（升序，见 `SessionSummary.generations`）；右栏逐个列出来。 */
+  readonly generations?: readonly number[]
   /** 子智能体挂在哪条会话下面（平铺之后用来提示"父在别的项目里"，见 planRows.parentDirNote）。 */
   readonly parentSession?: string
 }

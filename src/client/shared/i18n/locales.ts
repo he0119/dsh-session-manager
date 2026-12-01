@@ -286,7 +286,7 @@ export const zh = {
   'manage.detail.size': '大小',
   'manage.detail.files': '{count} 个文件',
   'manage.detail.format': '日志格式',
-  'manage.detail.formatGeneration': '第 {version} 代（共 {generations} 代）',
+  'manage.detail.formatGenerations': '{generations}（读 {current}）',
   'manage.detail.remote': '远端',
   'manage.detail.remoteLoading': '正在读远端…',
   'manage.detail.remoteNone': '远端没有这条会话',
@@ -429,7 +429,7 @@ export const zh = {
     '这条会话正开着或者还在跑，宿主还没放手：这次删不掉也搬不动。Web 端没法单独关掉它——重启 DSH，重启后别先点开它，直接删。',
   'tag.version': 'v{version}',
   'tag.versionTip':
-    '这条会话的日志是第 {version} 代格式。整体重写一次就多留一代，老代次不会被删——右栏能看到这条会话一共留了几代。',
+    '这条会话的日志是第 {version} 代格式。整体重写一次就多留一代，老代次不会被删——右栏「日志格式」列出它留着哪几代。',
 
   // ---- 说明（词条与边界条件：动作页只留"当下要做的决定"） ----
   'page.help.title': '说明',
@@ -1027,7 +1027,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'manage.detail.size': 'Size',
   'manage.detail.files': '{count} files',
   'manage.detail.format': 'Log format',
-  'manage.detail.formatGeneration': 'generation {version} of {generations}',
+  'manage.detail.formatGenerations': '{generations} (reading {current})',
   'manage.detail.remote': 'Remote',
   'manage.detail.remoteLoading': 'Reading the remote…',
   'manage.detail.remoteNone': 'The remote does not have this session',
@@ -1168,7 +1168,7 @@ export const en: LocaleDictOf<typeof NS> = {
     'This session is open or still running, so the host still holds it: it cannot be deleted or moved this time. The Web side cannot close one session — restart DSH, and after the restart delete it without opening it first.',
   'tag.version': 'v{version}',
   'tag.versionTip':
-    'This session’s log is format generation {version}. A full rewrite leaves the older generation beside it — the detail panel shows how many this session keeps.',
+    'This session’s log is format generation {version}. A full rewrite leaves the older generation beside it — the detail panel lists which generations this session keeps.',
 
   'page.help.title': 'Help',
   'page.help.open': 'Help',
