@@ -48,6 +48,7 @@ export const zh = {
   'page.title': '会话管理',
   'page.library': '会话库',
   'page.refresh': '刷新',
+  'page.refreshed': '已是最新',
   // 四件事各自的名字。它既是入口按钮上的字，也是说明页「哪里做什么」那一节的词条：同一个名字在两处
   // 必须一模一样，所以只写一份（原先那套 `page.tab.*` 随页签一起删掉了）。
   'place.sessions': '会话列表',
@@ -802,6 +803,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'page.title': 'Session management',
   'page.library': 'Session library',
   'page.refresh': 'Refresh',
+  'page.refreshed': 'Up to date',
   'place.sessions': 'Session list',
   'place.export': 'Export',
   'place.import': 'Import',
