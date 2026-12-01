@@ -614,7 +614,6 @@ export const CSS = `
 .dsm-workbenchMain {
   position: relative;
   display: flex;
-  gap: 16px;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -722,6 +721,16 @@ export const CSS = `
 }
 /* 详情打开后在宽屏占一列，窄屏覆盖列表。 */
 .dsm-inspector {
+  display: flex;
+  flex: none;
+  width: 340px;
+  min-height: 0;
+  margin-inline-start: 16px;
+  overflow: clip;
+  transition: width 160ms ease-out, margin-inline-start 160ms ease-out;
+}
+.dsm-inspector[data-empty='true'] { width: 0; margin-inline-start: 0; }
+.dsm-inspectorPanel {
   box-sizing: border-box;
   width: 340px;
   border-inline-start: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
@@ -733,7 +742,6 @@ export const CSS = `
   gap: 10px;
   overflow: hidden;
 }
-.dsm-inspector[data-empty='true'] { display: none; }
 .dsm-inspectorEmpty {
   flex: 1;
   display: flex;
@@ -1648,21 +1656,25 @@ export const CSS = `
     right: 0;
     bottom: 0;
     z-index: 7;
-    width: min(340px, 100%);
-    display: flex;
-    padding: 12px 14px;
-    background: var(--dsw-alias-bg-layer-1, #fff);
-    /* 关着时挪到右边界之外、不可见但还在版上，滑出去之后才隐藏。 */
-    visibility: hidden;
-    transform: translateX(100%);
+    margin-inline-start: 0;
+    visibility: visible;
+    transform: none;
     transition: transform 160ms ease-out, visibility 0s linear 160ms;
     border-radius: 20px 0 0 20px;
     box-shadow: -10px 0 28px color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
   }
+  .dsm-inspector, .dsm-inspector[data-empty='true'] { width: min(340px, 100%); }
+  .dsm-inspector[data-empty='true'] {
+    visibility: hidden;
+    transform: translateX(100%);
+  }
   .dsm-inspector[data-empty='false'] {
-    visibility: visible;
-    transform: none;
     transition-delay: 0s;
+  }
+  .dsm-inspectorPanel {
+    width: 100%;
+    padding: 12px 14px;
+    background: var(--dsw-alias-bg-layer-1, #fff);
   }
   /*
    * 右栏有详情时才显示遮罩。遮罩和右栏都在主栏里，所以项目列表仍可切换。

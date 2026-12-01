@@ -119,7 +119,28 @@ function RemotePlaces({
  * @param props 当前会话、归属与三枚动作。
  * @returns 详情区域，宽屏在右栏，窄屏以浮动面板显示。
  */
-export function SessionInspector({
+export function SessionInspector(props: SessionInspectorProps): React.ReactElement {
+  const empty = props.session === null
+  const lastOpen = React.useRef(props)
+  React.useEffect(() => {
+    if (props.session !== null) lastOpen.current = props
+  }, [props])
+
+  return (
+    <aside
+      id="dsm-inspector"
+      className="dsm-inspector"
+      data-empty={empty ? 'true' : 'false'}
+      aria-label={props.t('manage.detail.title')}
+      inert={empty}
+    >
+      {/* 滑出时仍显示刚关闭的内容，直到外层裁掉它。 */}
+      <SessionInspectorContent {...(empty ? lastOpen.current : props)} />
+    </aside>
+  )
+}
+
+function SessionInspectorContent({
   t,
   session,
   projectName,
@@ -135,7 +156,6 @@ export function SessionInspector({
   onArchive,
   onPick,
 }: SessionInspectorProps): React.ReactElement {
-  const empty = session === null
   const label = session === null ? null : sessionLabel(session)
   const tags = session === null ? [] : sessionTags(session, { ungrouped: true })
 
@@ -180,12 +200,7 @@ export function SessionInspector({
   }, [sessionId])
 
   return (
-    <aside
-      id="dsm-inspector"
-      className="dsm-inspector"
-      data-empty={empty ? 'true' : 'false'}
-      aria-label={t('manage.detail.title')}
-    >
+    <div className="dsm-inspectorPanel">
       {label !== null && (
         <div className="dsm-inspectorHeader">
           <Hint text={label.tip}>
@@ -319,6 +334,6 @@ export function SessionInspector({
           </Hint>
         </div>
       )}
-    </aside>
+    </div>
   )
 }
