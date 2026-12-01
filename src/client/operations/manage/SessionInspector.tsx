@@ -267,8 +267,8 @@ function SessionInspectorContent({
             )}
           </div>
 
-          <details open className="dsm-inspectorFacts">
-            <summary>{t('manage.detail.facts')}</summary>
+          <section className="dsm-inspectorFacts">
+            <h4>{t('manage.detail.facts')}</h4>
             <dl className="dsm-facts">
               <dt>{t('manage.detail.project')}</dt>
               <Hint text={session.cwd ?? ''}>
@@ -308,7 +308,7 @@ function SessionInspectorContent({
                 </>
               )}
             </dl>
-          </details>
+          </section>
         </div>
       )}
 

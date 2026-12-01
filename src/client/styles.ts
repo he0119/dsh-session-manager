@@ -779,7 +779,7 @@ export const CSS = `
   border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
   border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
 }
-.dsm-previewHead { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-secondary, #646a73); }
+.dsm-previewHead, .dsm-inspectorFacts > h4 { font-size: 12px; line-height: 18px; font-weight: 600; color: var(--dsw-alias-label-secondary, #646a73); }
 .dsm-previewTurn { display: flex; flex-direction: column; gap: 3px; }
 .dsm-previewLabel { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary, #646a73); }
 .dsm-previewRow { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; align-items: start; }
@@ -795,8 +795,7 @@ export const CSS = `
   -webkit-line-clamp: 4;
   overflow: hidden;
 }
-.dsm-inspectorFacts > summary { cursor: pointer; font-size: 12px; line-height: 18px; }
-.dsm-inspectorFacts[open] > summary { margin-bottom: 8px; }
+.dsm-inspectorFacts > h4 { margin: 0 0 8px; }
 .dsm-facts {
   display: grid;
   grid-template-columns: 62px minmax(0, 1fr);
