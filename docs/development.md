@@ -352,7 +352,7 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | 文件 | 职责 |
 | --- | --- |
 | `src/client/shell/SessionManagerPage.tsx` | 主栏那一页的外壳：宿主的 `.mainPanel` 是定高的 flex 列、`overflow: hidden`，滚动视口得由占位方自己给，里面就是 `ManagerPanel`。 |
-| `src/client/shell/ManagerPanel.tsx` | 「会话管理」页的外壳（页面上就是会话列表；导出在动作行、导入与备份与回滚在状态栏、同步在页头，各自开弹窗；说明从页头「?」开弹窗）。 |
+| `src/client/shell/ManagerPanel.tsx` | 「会话管理」页的外壳（页面上就是会话列表；导出在动作行、导入与恢复在页头、同步也在页头，各自开弹窗；说明从页头「?」开弹窗）。 |
 
 #### `shared/ui/`：所有面板共用的控件
 
@@ -440,7 +440,7 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | `src/client/operations/sync/syncJobLabel.ts` | 同步那一趟在**状态栏**上说的那一句（跑着 / 刚跑完 / 没跑，三支各一句短话）；纯函数，`test/client/operations/sync/sync-job-label.test.ts` 钉住。 |
 | `src/client/operations/sync/syncBarTally.ts` | 从进度事件里折出状态栏那两串数（搬完几条会话 / 处理了几个附件对象）：`pull` 与 `push` 换段时把上一段并进来，`attach` 按会话分批累加，其余各段一个数都不动；纯函数，`test/client/operations/sync/sync-bar-tally.test.ts` 钉住。 |
 | `src/client/operations/sync/syncChipDot.ts` | 那枚点该点哪一档（跑着 / 失败 / 有遗留 / 自动开着（只推或双向）/ 什么都没有，次序即优先级，`test/client/operations/sync/sync-chip-dot.test.ts` 摆开矩阵）与按钮悬浮提示那句短话（`syncChipNote()`）。 |
-| `src/client/operations/sync/syncNotice.ts` | 一次同步应用之后页面顶部那句话（结论先说条数，其余项折成一句「另有：A、B、C。」，顶掉 / 删掉本机内容时那句「旧的那份在「备份与回滚」里」只说一次；`test/client/operations/sync/sync-notice.test.ts` 钉住字数与分句）。 |
+| `src/client/operations/sync/syncNotice.ts` | 一次同步应用之后页面顶部那句话（结论先说条数，其余项折成一句「另有：A、B、C。」，顶掉 / 删掉本机内容时那句「旧的那份在「恢复」里」只说一次；`test/client/operations/sync/sync-notice.test.ts` 钉住字数与分句）。 |
 | `src/client/operations/sync/syncLeftovers.ts` | 「上次同步没做到的那几条」在界面这一侧怎么读：页头那枚状态的悬浮提示、弹窗里那张清单与同步结果页共用一份；按宿主给的 `kind` 分五组（缺附件 / 两边都写过 / 正开着 / 目录或映射对不上 / 其它），组次序、标签文案与档位也在这份纯数据里，旧宿主只给 `problems` 时退到它。 |
 | `src/client/operations/sync/SyncLeftoverList.tsx` | 「没做到」的清单本体：每组一枚类别标签 + 条数、默认摆前三条、其余「展开其余 N 条」；一条拆成名字 / id / 原因三行，带 id 的给「只看这一条」。同步面板的「上次同步」与同步结果页共用。 |
 | `src/client/operations/sync/autoPush.ts` | 自动推送「没跑」的原因码在**界面这一侧的运行期清单**（`AUTO_PUSH_SKIP_CODES`，与 `src/operations/sync/auto-push.ts` 的 `AutoPushSkip` 是同一套名字——联合类型编译之后就没了，而界面要按码去字典里挑那句句子；加一个码要四处一起改：core 的联合、这里、中英两份字典，`test/client/operations/sync/sync-form.test.ts` 是唯一那道闸）。 |
@@ -458,13 +458,13 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | `src/client/operations/transfer/ImportPanel.tsx` | 导入那一面：包与目标目录两个字段、只读计划、应用；包可以拖进来，落点与拖放钩子在 `useFileDrop.ts`，后缀判据在 `fileDrop.ts`。 |
 | `src/client/operations/transfer/fileDrop.ts` | 「拖进来的那个文件能不能当包用」——判据只有后缀一条（不看 MIME），`test/client/operations/transfer/fileDrop.test.ts` 把三种情形各钉一条。 |
 
-#### `operations/backup/`：备份与回滚
+#### `operations/backup/`：备份、回滚与恢复
 
 只读清单 + 回滚 / 恢复，没有第二种入口。
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/client/operations/backup/BackupPanel.tsx` | 「备份与回滚」弹窗：迁移 / 删除 / 同步覆盖留下的那份清单与回滚、恢复。 |
+| `src/client/operations/backup/BackupPanel.tsx` | 「恢复」弹窗：迁移 / 删除 / 同步覆盖留下的那份清单与回滚、恢复。 |
 
 #### `operations/transcript/`：内容视图
 

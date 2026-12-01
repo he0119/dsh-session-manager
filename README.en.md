@@ -42,7 +42,7 @@ After the restart the sidebar gains a **Session management** icon that opens as 
 
 | Entry point | What it is for |
 |---|---|
-| **Session management** in the sidebar | Everyday use: the whole library in one table. Tick sessions to archive, retitle, migrate, export or delete; import and backups sit in the bottom status bar, sync is the state button in the page header |
+| **Session management** in the sidebar | Everyday use: the whole library in one table. Tick sessions to archive, retitle, migrate, export or delete; import and Restore sit in the page header, sync is the state button in the page header |
 | The **Sync** section on the plugin page | Configure WebDAV: remote URL, machine id, username and password, path mapping, auto sync (the page header's **Plugin settings** jumps straight there) |
 | 6 model tools | Just say "move this project's sessions to `~/dev/xxx`" and let the model preview first, apply second |
 
@@ -50,7 +50,7 @@ The page has three parts: the project rail on the left (click a project to see o
 project row for a whole-group checkbox, with the filter chips at the bottom of the rail), the flat
 library table in the middle (with a title / id search box above it; clicking a row hands it to the
 panel on the right, and ticking is done with the checkbox on the left), and the details of the
-selected session on the right. Import and backups sit in the bottom status bar; sync is the state button in
+selected session on the right. Import and Restore sit in the page header; sync is the state button in
 the page header.
 
 The **?** in the page header (Help) explains every session category (visible / subagent / blank /
@@ -100,8 +100,8 @@ With sessions ticked, the action row does any of these in one click:
   remote slot goes away as well and a deletion record is left behind, so the next sync will not
   pull it back; copies on other machines are deleted when those machines next sync (the remote
   copy has no backup). Changed your mind? Click
-  **Undo** on the result page (it opens **Backups & rollback** focused on the backup that was just
-  made), or go there yourself from the status bar. A session the host still holds in memory needs a
+  **Undo** on the result page (it opens **Restore** focused on the backup that was just
+  made), or go there yourself from the page header. A session the host still holds in memory needs a
   DSH restart first.
 
 ## Sync across machines
@@ -130,7 +130,7 @@ sync:
 - **Manual sync**: click the sync state in the page header to get a read-only plan (how many to
   pull, how many to push, which ones both sides have), then confirm. When the remote copy is newer,
   this machine's copy is backed up first and then replaced; the old one can be restored from
-  **Backups & rollback**. When the run finishes, the same window becomes the result page (one line,
+  **Restore**. When the run finishes, the same window becomes the result page (one line,
   the items left undone, **Undo**) and closes on **Done**. For a long run, **Run in background**
   moves progress and the result to the status bar; click that chip to come back to the same window.
 - **See which item was left undone**: when the header chip turns amber, hovering it only reports how
@@ -174,8 +174,8 @@ when the plugin loads.
 
 ## Good to know
 
-- Every write action leaves a byte-exact backup first, listed under **Backups & rollback** in the
-  status bar. A migration backup offers **Roll back** (which also restores the workspace registry);
+- Every write action leaves a byte-exact backup first, listed under **Restore** in the
+  page header. A migration backup offers **Roll back** (which also restores the workspace registry);
   delete and sync-overwrite backups offer **Restore**.
 - Migration rewrites only the header frame of each log and keeps every other byte as is. Session ids
   never change, and the sidebar's title and blank checks are filled in right after the move.

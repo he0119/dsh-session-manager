@@ -10,7 +10,7 @@
  * - 导出 / 导入：工作台卡片底部那条动作行（`manage.transfer.action`），开 1080 宽的传输弹窗；
  * - 同步：页头那枚状态（官方 `Button` + `StateDot`），平时只说配没配、这一趟跑完没有，点开才是
  *   远端、计划、差异与确认；
- * - 备份与回滚：底部状态栏那枚入口，三种写操作共同的后悔面。
+ * - 恢复：页头那枚入口，三种写操作共同的后悔面。
  *
  * 「说明」照旧从页头那枚「?」开弹窗，不占入口。
  *
@@ -123,7 +123,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
   const [focusId, setFocusId] = React.useState<string | undefined>(undefined)
 
   /**
-   * 重数一遍备份份数（状态栏那枚入口上的数字）。
+   * 重数一遍备份份数（页头「恢复」那枚入口的悬浮提示里说的数）。
    *
    * 只读一次目录（`GET /backups` 与备份清单同一份来源）。三类写操作都会留一份备份，所以它在这些时刻
    * 各读一次：页面挂上、手动刷新、以及任何一面关掉之后（那时刚做完的动作已经写入磁盘）。
@@ -182,9 +182,10 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
   /** 那条连接报的错（连不上、扫库失败），宿主原话；渲染时套进「刚才那件事没成：…」那一句。 */
   const [error, setError] = React.useState<string | null>(null)
   /**
-   * 有几份备份（状态栏那枚入口上的数字）。
+   * 有几份备份（页头「恢复」那枚入口的悬浮提示）。
    *
-   * `undefined` = 还没读到。它只决定那枚按钮要不要带数字，读失败就照旧只写名字——比画一个"0 份"诚实
+   * `undefined` = 还没读到，那时不挂提示。数字**不上按钮**：入口要说的是一件事（去那里回滚 / 恢复），
+   * 份数跟着按钮走只会让人以为这个数是要处理的东西。读失败也照旧不挂——比画一个"0 份"诚实
    * （一次目录列举，`/backups` 只读，与备份清单同一份来源）。用 `undefined` 而不是 `null` 起头：冒烟
    * 示例数据按顺序把种子发给 null 状态，这里插一个 null 会让「会话」页后面那些整体错一格。
    */
@@ -484,9 +485,23 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
         >
           {t('import.entry')}
         </Button>
-        <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
-          {backupCount !== undefined && backupCount > 0 ? t('backup.entry', { count: backupCount }) : t('backup.entryShort')}
-        </Button>
+        {/*
+          入口写「恢复」而不是「备份」：这一面是"把动过的东西还原回去"的那扇门，写「备份」读起来像
+          "要备份了"。份数只在悬浮提示里说——按钮上带个数字，会让人以为那个数是要处理的东西。
+        */}
+        <Hint
+          text={
+            backupCount === undefined
+              ? undefined
+              : backupCount > 0
+                ? t('backup.entryTip', { count: backupCount })
+                : t('backup.entryTipEmpty')
+          }
+        >
+          <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'backup'} onClick={() => setSurface('backup')}>
+            {t('backup.entryShort')}
+          </Button>
+        </Hint>
         <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
           {busy ? t('loading') : t('page.refresh')}
         </Button>
@@ -594,7 +609,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
             setFocusId(id)
           }}
           /*
-            结果页上那枚「撤销」：同步改过本机内容时旧的那份在备份里，送去「备份与回滚」自己挑。
+            结果页上那枚「撤销」：同步改过本机内容时旧的那份在备份里，送去「恢复」自己挑。
             `close()` 先把同步这一面关掉——两扇窗口不该叠在一起。
           */
           onOpenBackups={() => {
@@ -629,7 +644,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
         </Modal>
       )}
       {/*
-        底部状态栏：库在哪、有多少条、备份与回滚在哪儿、这一页是哪个构建。
+        底部状态栏：库在哪、有多少条、这一页是哪个构建。
 
         这几样原来在页头那行说明与页脚各占一处，现在收进这一行，理由与页头合成工具条是同一个：
         从侧栏进来占的是整块主栏，纵向空间该留给列表。状态栏**不随弹窗开关消失**——"库在哪 / 多少条 /
@@ -652,7 +667,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
           再加「· 附件 1/2」），刚跑完是「同步完成 · 2 条」或「同步失败」，点一下开同步那一面。字节、
           正在处理的那条会话、失败原因都在那一面里说；悬停时它顺带把"最后那条事件做到哪儿"说出来。
           为什么不是列表上方那条横幅：进度那一档有 100px 高，压的是列表；而这件事跟列表内容无关，
-          位置该跟「导入…」「备份与回滚」排在同一排。弹窗开着时不摆——那一面正显示着更细的进度。
+          位置该跟「导入…」「恢复」排在同一排。弹窗开着时不摆——那一面正显示着更细的进度。
         */}
         {/* 这一页的长动作（删除、迁移、导入、恢复、整理远端、重算名称）在状态栏里也占一格，见 RunChip。 */}
         <RunChip t={t} />

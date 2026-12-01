@@ -24,7 +24,7 @@
  *     与组头说的是两件事：组头是目录，标签是"注册表不认这条"）；
  *   - **删除那一下就把清单摆出来**：点「删除所选」开确认弹窗，里面是"哪些会话会被删、备份落在哪"，
  *     确认才写入磁盘（见 [ConfirmDialog.tsx](../../shared/ui/ConfirmDialog.tsx)）；执行时**先备份再删**（见 src/operations/remove/remove.ts），
- *     恢复走「迁移」页的「备份与回滚」；
+ *     恢复走「迁移」页的「恢复」；
  *   - **归档走宿主能力**（`workspaceRegistry`），一次写入磁盘 + 改内存 + 广播，侧边栏即时跟着变；宿主
  *     没有这个能力时按钮禁用并说明原因，而不是绕过宿主去写注册表文件。
  *   - **标题也能在这里重算**（见 [retitleNotes.ts](../retitle/retitleNotes.ts) 与宿主侧 `src/operations/retitle/retitle.ts`）：
