@@ -130,7 +130,54 @@ export function ManagePanel({
    */
   focusId,
 }: PanelShare & { focusId?: string | undefined }): React.ReactElement {
-  const [showProjectList, setShowProjectList] = React.useState(true)
+  const [showDockedProjects, setShowDockedProjects] = React.useState(true)
+  const [showOverlayProjects, setShowOverlayProjects] = React.useState(false)
+  const [narrowWorkbench, setNarrowWorkbench] = React.useState(false)
+  const workbenchRef = React.useRef<HTMLDivElement>(null)
+  const projectToggleRef = React.useRef<HTMLButtonElement>(null)
+  const projectCloseRef = React.useRef<HTMLButtonElement>(null)
+  const restoreProjectFocus = React.useRef(false)
+  const showProjectList = narrowWorkbench ? showOverlayProjects : showDockedProjects
+  const projectOverlayOpen = narrowWorkbench && showOverlayProjects
+
+  React.useLayoutEffect(() => {
+    const workbench = workbenchRef.current
+    if (!workbench) return
+    // 主栏宽度会随宿主侧栏开关而变。两边摆不下时，项目栏才盖在列表上。
+    const measure = () => {
+      const narrow = workbench.getBoundingClientRect().width <= 850
+      setNarrowWorkbench(narrow)
+      if (!narrow) setShowOverlayProjects(false)
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(workbench)
+    return () => observer.disconnect()
+  }, [])
+
+  React.useLayoutEffect(() => {
+    if (projectOverlayOpen) {
+      projectCloseRef.current?.focus({ preventScroll: true })
+      // 宿主也会处理 Esc，先收起当前盖在会话列表上的项目栏。
+      const onEscape = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || event.isComposing) return
+        event.preventDefault()
+        event.stopPropagation()
+        restoreProjectFocus.current = true
+        setShowOverlayProjects(false)
+      }
+      window.addEventListener('keydown', onEscape, true)
+      return () => window.removeEventListener('keydown', onEscape, true)
+    } else if (restoreProjectFocus.current) {
+      restoreProjectFocus.current = false
+      projectToggleRef.current?.focus({ preventScroll: true })
+    }
+  }, [projectOverlayOpen])
+
+  const closeProjectOverlay = () => {
+    restoreProjectFocus.current = true
+    setShowOverlayProjects(false)
+  }
   const sessions = state?.sessions ?? []
   // 归档能力位与清单无关（`/meta` 先给），所以它用 `state ?? meta`：清单还在读时也不会先把
   // "这个宿主没有 workspaceRegistry"画上去。
@@ -943,6 +990,7 @@ export function ManagePanel({
     ? projectOptions.find((option) => option.path === projectPath)?.name ?? projectPath
     : null
   const treeToggleHint = collapsedProject === null ? treeToggleLabel : `${treeToggleLabel} · ${collapsedProject}`
+  const treeToggleText = collapsedProject ?? (narrowWorkbench ? t('list.tree.label') : null)
 
   return (
     <>
@@ -976,33 +1024,56 @@ export function ManagePanel({
         </p>
       ))}
 
-      <div className="dsm-workbench">
-        <div className="dsm-treePane" data-collapsed={!showProjectList} inert={!showProjectList}>
+      <div className="dsm-workbench" ref={workbenchRef} data-project-overlay={narrowWorkbench}>
+        {projectOverlayOpen && <div className="dsm-projectScrim" aria-hidden="true" onClick={closeProjectOverlay} />}
+        <div
+          className="dsm-treePane"
+          data-collapsed={!showProjectList}
+          inert={!showProjectList}
+          onBlur={(event) => {
+            if (projectOverlayOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+              setShowOverlayProjects(false)
+            }
+          }}
+        >
+          {narrowWorkbench && (
+            <div className="dsm-projectPaneHead">
+              <strong>{t('list.tree.label')}</strong>
+              <Button ref={projectCloseRef} size="sm" onClick={closeProjectOverlay}>{t('list.tree.close')}</Button>
+            </div>
+          )}
           <SessionTree
             t={t}
             total={topLevelTotal}
             options={projectOptions}
             value={projectPath}
-            onPick={(path) => setProject?.({ path })}
+            onPick={(path) => {
+              setProject?.({ path })
+              if (projectOverlayOpen) closeProjectOverlay()
+            }}
             pickState={treePickState}
             onToggleGroup={toggleProject}
             loading={state === null}
           />
         </div>
-        <div className="dsm-workbenchMain">
+        <div className="dsm-workbenchMain" inert={projectOverlayOpen}>
           <div className="dsm-manageList">
             <div className="dsm-cardHead">
               <Hint text={treeToggleHint}>
                 <Button
                   className="dsm-treeToggle"
+                  ref={projectToggleRef}
                   size="sm"
                   aria-controls="dsm-tree"
                   aria-expanded={showProjectList}
                   aria-label={treeToggleHint}
                   icon={<IconPanelLeftOutlineRegular aria-hidden="true" />}
-                  onClick={() => setShowProjectList(!showProjectList)}
+                  onClick={() => {
+                    if (narrowWorkbench) setShowOverlayProjects(true)
+                    else setShowDockedProjects(!showDockedProjects)
+                  }}
                 >
-                  {collapsedProject !== null && <span className="dsm-projectButtonLabel">{collapsedProject}</span>}
+                  {treeToggleText !== null && <span className="dsm-projectButtonLabel">{treeToggleText}</span>}
                 </Button>
               </Hint>
               <SessionSearch filter={filter} t={t} />

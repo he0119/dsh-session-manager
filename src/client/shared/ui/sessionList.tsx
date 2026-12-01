@@ -382,8 +382,8 @@ export function SessionRow({
           <span className="dsm-meta dsm-owner">{owner}</span>
         </Hint>
       )}
-      <span className="dsm-meta">{formatBytes(session.bytes)}</span>
-      <span className="dsm-meta">{formatTime(variant === 'manage' ? session.lastActiveAt ?? session.createdAt : session.createdAt)}</span>
+      <span className="dsm-meta dsm-rowSize">{formatBytes(session.bytes)}</span>
+      <span className="dsm-meta dsm-rowTime">{formatTime(variant === 'manage' ? session.lastActiveAt ?? session.createdAt : session.createdAt)}</span>
     </Row>
   )
 }

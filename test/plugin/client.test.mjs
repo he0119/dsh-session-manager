@@ -174,6 +174,7 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
       return [value, set]
     },
     useEffect: () => {},
+    useLayoutEffect: () => {},
     useId: () => 'test-filter-id',
     useRef: (value) => ({ current: value }),
     useCallback: (fn) => fn,
@@ -3294,8 +3295,8 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
   assert.ok(kidsOf(main).includes(scrim), '挂在主栏里（它铺的就是列表这块）')
   assert.equal(tree.props.className, 'dsm-tree', '项目列表没有卡片外框')
   assert.equal(kidsOf(main)[0].props.className, 'dsm-manageList', '会话列表没有卡片外框')
-  assert.equal(kidsOf(workbench)[0], pane, '项目列表的外层是主栏之前的独立一栏')
-  assert.equal(typeNameOf(kidsOf(pane)[0].type), 'SessionTree')
+  assert.ok(kidsOf(workbench).indexOf(pane) < kidsOf(workbench).indexOf(main), '项目列表的外层在主栏之前')
+  assert.ok(kidsOf(pane).some((child) => child?.type && typeNameOf(child.type) === 'SessionTree'))
   assert.equal(typeNameOf(kidsOf(main).at(-1).type), 'SessionInspector', '详情的定位范围也限在主栏')
 
   sets.length = 0

@@ -606,7 +606,7 @@ export const CSS = `
   container-type: inline-size;
 }
 /*
- * 主栏容纳会话列表与详情。窄屏下，详情和遮罩都相对主栏定位，不挡住堆在主栏上方的项目列表。
+ * 主栏容纳会话列表与详情。详情和它的遮罩相对主栏定位，项目栏相对整个工作台定位。
  */
 .dsm-workbenchMain {
   position: relative;
@@ -624,6 +624,7 @@ export const CSS = `
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  container: dsm-session-list / inline-size;
 }
 .dsm-manageList > .dsm-listFill { border: 0; border-radius: 0; }
 /* 外层收窄时裁掉列表，内层保持列宽，项目名在动画中不用重新排版。 */
@@ -1617,33 +1618,56 @@ export const CSS = `
   color: var(--dsw-alias-label-primary, #1f2329);
   max-height: 320px; overflow: auto;
 }
-@container dsm-page (max-width: 760px) {
-  .dsm-workbench { flex-direction: column; }
-  .dsm-treePane {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    width: 100%;
-    max-height: min(200px, 35%);
-    margin-inline-end: 0;
-    margin-block-end: 16px;
-    transition: grid-template-rows 160ms ease-out, margin-block-end 160ms ease-out;
+.dsm-projectScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 18%, transparent);
+}
+.dsm-workbench[data-project-overlay='true'] { isolation: isolate; }
+.dsm-workbench[data-project-overlay='true'] .dsm-treePane {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 9;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 10px;
+  width: min(300px, calc(100% - 36px));
+  margin: 0;
+  padding: 12px;
+  border-radius: 0 16px 16px 0;
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  visibility: visible;
+  transition: transform 160ms ease-out;
+}
+.dsm-workbench[data-project-overlay='true'] .dsm-treePane[data-collapsed='true'] {
+  visibility: hidden;
+  transform: translateX(-100%);
+  transition: transform 160ms ease-out, visibility 0s linear 160ms;
+}
+.dsm-workbench[data-project-overlay='true'] .dsm-treePane::after { display: none; }
+.dsm-workbench[data-project-overlay='true'] .dsm-tree { width: 100%; flex: 1; padding: 0; }
+.dsm-workbench[data-project-overlay='true'] .dsm-treeRow { min-height: 44px; }
+.dsm-workbench[data-project-overlay='true'] .dsm-treePick { height: 44px; }
+.dsm-projectPaneHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* 窄列表把项目、大小和时间放在标题下面，保留三个排序入口。 */
+@container dsm-session-list (max-width: 630px) {
+  .dsm-treeToggle { max-width: 38%; }
+  .dsm-tableHead { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .dsm-tableHead > span { display: none; }
+  .dsm-tableHead .dsm-sort { min-height: 32px; text-align: start; }
+  .dsm-rowManage {
+    grid-template-columns: 24px 16px 24px minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);
+    column-gap: 6px;
+    row-gap: 2px;
   }
-  .dsm-treePane::after {
-    inset-block-start: auto;
-    inset-inline-start: 0;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
-  }
-  .dsm-treePane[data-collapsed='true'] {
-    grid-template-rows: minmax(0, 0fr);
-    width: 100%;
-    margin-block-end: 0;
-  }
-  .dsm-tree {
-    width: 100%;
-    padding-inline-end: 0;
-    padding-block-end: 16px;
-  }
+  .dsm-rowTitleCell { grid-column: 4 / -1; grid-row: 1; min-height: 24px; }
+  .dsm-rowManage > .dsm-meta { grid-row: 2; font-size: 12px; }
+  .dsm-rowManage > .dsm-owner { grid-column: 2 / 5; }
+  .dsm-rowSize { grid-column: 5; }
+  .dsm-rowTime { grid-column: 6; }
 }
 @container (max-width: 1180px) {
   .dsm-inspector {
@@ -1673,7 +1697,7 @@ export const CSS = `
     background: var(--dsw-alias-bg-layer-1, #fff);
   }
   /*
-   * 右栏有详情时才显示遮罩。遮罩和右栏都在主栏里，所以项目列表仍可切换。
+   * 右栏有详情时才显示遮罩。遮罩和右栏都在主栏里，桌面项目栏可以继续切换。
    */
   .dsm-scrim {
     display: block;
@@ -1689,6 +1713,7 @@ export const CSS = `
 /* 少动一点：这一层不想要动画时，收起与滑出都当场完成（与轮次标题那条同一个标准）。 */
 @media (prefers-reduced-motion: reduce) {
   .dsm-treePane,
+  .dsm-workbench[data-project-overlay='true'] .dsm-treePane[data-collapsed],
   .dsm-inspector,
   .dsm-scrim {
     transition: none;
