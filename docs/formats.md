@@ -17,10 +17,11 @@
 - `projectKey(cwd)`：把工作目录折叠成一个目录名（`/home/uy_sun/dev/foo` 变成
   `--home-uy_sun-dev-foo--`）。没有 `cwd` 的会话落在 `_no-cwd`。
 - `encodeSegment(id)`：把会话 id 编成单个安全路径段（非法字符写成 `~XXXX`，`~002E` 是 `.`）。
-- `vN` 是**代次**：日志被整体重写一次就多一代。v0 没有版本后缀，文件名是明文的 `session.jsonl`。
+- `vN` 是日志的代次。第 0 代写作 `session.jsonl`，后续代次写作 `session.vN.jsonl`。
+  各代次的压缩文件名都在末尾加 `.zstd`。
 - 目录里还有一枚空的 `session.lock`：宿主用它防并发写，不参与同步。
 
-文件内容是 zstd 帧序列，解出来是「一行 header + 一行一条事件」的 JSONL。一个 323 字节的最小会话：
+压缩日志由 zstd 帧组成。解压后与明文日志一样，都是首行写日志头、后续每行写一条事件的 JSONL。
 
 ```json
 {"type":"session","version":4,"id":"session-ca624557-…","createdAt":1794399862678,"cwd":"/home/uy_sun/.dsh","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
@@ -35,10 +36,8 @@
   工作目录，并要求在本机是绝对路径，别的机器（别的系统）的写法会让整条会话读不出来，所以导入应用与
   「修日志路径」会把**本机不认的**那些值跟着会话根一起改（见
   [决策](../.agents/notes/implemented/bug-fix/2026-11-13-imported-working-directory-paths.md)）。
-- **各代次的头部字段不完全一样**：v0/v1 没有 `isSeeded`，用可选的 `seedLength`（继承前缀有多长）表示
-  "带种子"，`delegationDepth` 也可能缺席。读日志的一方要按代次补默认值，不能拿最新那一代的必填集去核
-  老文件——那样一份 v0 日志会被判成坏文件（做法见 `src/shared/library/discovery.ts` 的
-  `parseSessionHeader()`）。
+- **旧日志头**可能缺少 `isSeeded` 和 `delegationDepth`。会话清单读取时用 `seedLength` 是否为数字
+  补全缺失的 `isSeeded`，缺失的 `delegationDepth` 按 0 处理。见 `parseSessionHeader()`。
 - **事件**（之后每行一条）：`type`、`seq`、`time`、`data`。常见的有 `user/message`、
   `assistant/message`、`turn/…`、`session/end-seed`。
 - **附件不在日志里**：只有一条内容寻址的引用（`{"attachmentId":"sha256:…"}`），字节在宿主的附件库
@@ -126,8 +125,7 @@
 gzip( 'DSHSESS1\n' | u32le 清单长度 | 清单 JSON | 各文件原始字节 | 各附件对象原始字节 )
 ```
 
-- 载荷是**磁盘上的原始日志字节**，不重新编码：日志内部本来就是 zstd 帧，解了再压只会让包里的东西
-  与磁盘上的东西不再是同一回事。
+- 载荷保留磁盘上的原始日志字节，包括明文日志和 zstd 压缩日志。
 - 整包再 gzip 一层：对迁移重写过的未压缩帧是实打实的收益，对已压缩的大多只是几十字节开销。
 - 不塞进 tar：这里只需要「清单 + 一段连续载荷」，tar 那套 512 字节头与路径限制没有用。
 

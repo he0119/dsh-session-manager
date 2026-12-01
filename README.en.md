@@ -12,10 +12,9 @@
 
 A session manager for DSH: one **Session management** page in the sidebar to move sessions to
 another directory, export / import them as `.dshsess` bundles, archive and delete them, plus
-**WebDAV sync** across machines. Every action that writes to disk shows you a plan first and writes
-only after you confirm; from there one window reports progress (you can send it to the background,
-where progress moves to the status bar), turns into the result with an **Undo**, and closes on
-**Done**. Anything it changed leaves a backup you can roll back.
+**WebDAV sync** across machines. Migration, import, deletion and manual sync let you review a plan before
+confirming. The window shows progress and results. You can send the operation to the background and
+check it from the status bar.
 
 [中文](README.md) | English
 
@@ -42,18 +41,19 @@ After the restart the sidebar gains a **Session management** icon that opens as 
 
 | Entry point | What it is for |
 |---|---|
-| **Session management** in the sidebar | Everyday use: the whole library in one table. Tick sessions to archive, retitle, migrate, export or delete; import and Restore sit in the page header, sync is the state button in the page header |
-| The **Sync** section on the plugin page | Configure WebDAV: remote URL, machine id, username and password, path mapping, auto sync (the page header's **Plugin settings** jumps straight there) |
+| **Session management** in the sidebar | Select sessions to archive, retitle, migrate, export or delete. The page header offers sync, Import, Restore, Settings, Help and Refresh |
+| The **Sync** section on the plugin page | Configure the WebDAV URL, machine ID, credentials, path mapping and automatic sync. **Settings** in the page header opens the plugin page |
 | 6 model tools | Just say "move this project's sessions to `~/dev/xxx`" and let the model preview first, apply second |
 
-The page has three parts: the project rail on the left (click a project to see only it, hover a
-project row for a whole-group checkbox, with the filter chips at the bottom of the rail), the flat
-library table in the middle (with a title / id search box above it; clicking a row hands it to the
-panel on the right, and ticking is done with the checkbox on the left), and the details of the
-selected session on the right. Import and Restore sit in the page header; sync is the state button in
-the page header.
+Browse by project on the left, or search by name or ID and filter by category above the session
+list. Use the leftmost button on the list toolbar to hide the project list while keeping the current
+project filter. Use checkboxes to select sessions for batch actions.
 
-The **?** in the page header (Help) explains every session category (visible / subagent / blank /
+Click a session row to see its details, including a preview of up to two opening turns, its
+directory, log format and session ID. Choose **Open full content** at the bottom to read the complete
+record. On narrow screens, details slide in from the right.
+
+**Help** in the page header explains every session category (visible / subagent / blank /
 archived / active / ungrouped) and the common questions; that one place covers it. The rest of this
 README covers the tasks you will actually do.
 
@@ -88,11 +88,11 @@ Two limits worth knowing up front:
 
 ## Archive, retitle, delete
 
-With sessions ticked, the action row does any of these in one click:
+Select sessions and use the actions below the list.
 
 - **Archive / unarchive**: uses the host's own archiving, so the sidebar follows immediately, no
   restart.
-- **Regenerate names**: recomputes titles from the whole conversation. Sessions you renamed by hand,
+- **Retitle**: recomputes titles from the whole conversation. Sessions you renamed by hand,
   subagent sessions, sessions with no user message yet and sessions with no model request at all are
   skipped; the result is reported as changed / unchanged / skipped / failed.
 - **Delete**: backs up the whole session directory, then deletes it. With sync configured, the
@@ -174,9 +174,10 @@ when the plugin loads.
 
 ## Good to know
 
-- Every write action leaves a byte-exact backup first, listed under **Restore** in the
-  page header. A migration backup offers **Roll back** (which also restores the workspace registry);
-  delete and sync-overwrite backups offer **Restore**.
+- The plugin backs up the original data before migrating, deleting or replacing a local session
+  during sync. Open **Restore** in the page header to see the backups. **Roll back** on a migration
+  backup can also restore the workspace registry. Use **Restore** on delete and sync replacement
+  backups and check the preview for the affected files and registry changes.
 - Migration rewrites only the header frame of each log and keeps every other byte as is. Session ids
   never change, and the sidebar's title and blank checks are filled in right after the move.
 - **A session imported from another machine (especially another OS)** also gets the paths in its
@@ -193,6 +194,8 @@ when the plugin loads.
 - [docs/flows.md](docs/flows.md) — what each action does from the UI down to the disk
 - [docs/internals.md](docs/internals.md) — why it works that way, and an index of the decisions
 - [docs/development.md](docs/development.md) — local development, build and tests
+- [docs/design.md](docs/design.md) — layout, controls and feedback
+- [docs/formats.md](docs/formats.md) — session logs, bundles and the remote sync layout
 - [.agents/notes/](.agents/notes/AGENTS.md) — the reasoning and rejected alternatives per decision
   (in Chinese)
 

@@ -165,7 +165,7 @@
   （`subscribe()`），面板连接把每一条都转给页面——后台那一轮不管是自己跑的还是手点发起的，横幅与
   「正在自动推送…」都能一帧不应用接上，不必点一下才吃一句"上一轮还在跑"。
 
-  这一页现在只有**一条**长连接（[一条连接看完这一页](2026-10-21-one-stream-for-the-whole-panel.md)）：
+  这一页现在只有**一条**长连接（[一条连接看完这一页](../.agents/notes/implemented/architecture/2026-10-21-one-stream-for-the-whole-panel.md)）：
   宿主事实、扫库进度、整库清单、应用那一趟、自动推送那一轮、以及"库变了"的重读通知都从它来，原来
   那几条一次性状态端点与"在跑才开"的小流都不在了。
 - [自动推送只往远端推](../.agents/notes/implemented/feature/2026-10-14-auto-push-is-push-only.md)：
@@ -175,7 +175,7 @@
   （原先那两个触发源的分工见[上一篇](../.agents/notes/implemented/architecture/2026-10-14-auto-push-follows-turn-end.md)）：
   兜底的定时器与"隔多久跑一次"那个旋钮一起删了——什么时候推完全由宿主报的会话事件决定；`AutoPushSkip`
   因此只剩 `disabled` / `busy` / `idle`。代价是事件层够不到的三类（别的机器推到远端的、DSH 没开着时
-  写下的、事件层漏了）要等用户手点一次「立即推送一次」才带上去。窗口多长见[下一篇](auto-push-waits-for-quiet)。
+  写下的、事件层漏了）要等用户手点一次「立即推送一次」才带上去。空闲窗口见下一条。
 - [自动推送等安静 5 分钟再跑](../.agents/notes/implemented/bug-fix/2026-10-22-auto-push-waits-for-quiet.md)：
   窗口从"最后一个 `turn/end` 之后 10 秒"改成"最后一个会话事件之后 5 分钟"，且**每个**会话事件都重置
   它（不只是 `turn/end`）：一轮整库推送在千条量级的库上实测 20～90 秒、上行几十 MB，每一轮都跑就等于把
@@ -187,7 +187,7 @@
   再动的那一对第二轮不再从远端重取。
 - [配置在插件页，侧栏那一页做事](../.agents/notes/implemented/architecture/2026-11-12-config-on-plugin-page.md)：
   「会话管理」两个落点：侧栏那页（`main` + `sidebar.panellist`，同 id 配对）做事，标题右边一枚
-  「插件设置」跳到插件页；配置挂 `plugins.bundle.config`（按包名作键），按功能分小节（「同步」）。
+  「设置」跳到插件页，配置挂 `plugins.bundle.config`（按包名作键），其中有「同步」一节。
   分法照官方 `dsh-context`。
 - [整理远端只清自己那一格](../.agents/notes/implemented/feature/2026-11-12-sync-tidy-own-cell.md)：
   同一条会话常在两格里各有一份（本机实测 1417 条里 1066 条如此）。应用时勾「顺手整理远端」只删**自己
@@ -321,10 +321,8 @@
 - [项目列表可手动显示或隐藏](../.agents/notes/implemented/feature/2026-12-01-toggle-project-sidebar.md)：
   显示开关保留当前项目筛选，窄屏上的详情只覆盖会话列表。
 - [去掉页签：四件事各是一处入口 + 一个宽弹窗](../.agents/notes/implemented/architecture/2026-11-12-no-page-tabs.md)：
-  页面只剩列表，勾选成了唯一的输入；导出进动作行（按下去就下载）、导入与备份进状态栏、同步变页头
-  状态，后两件是 1080 宽的弹窗、导入是 640 的窄弹窗。它取代了上面那条的"页头里放页签"，也取代了
-  [备份是独立分页](../.agents/notes/implemented/architecture/2026-10-07-backups-are-their-own-page.md)
-  的落点（那份清单还在，位置换成状态栏那枚入口）。
+  导出在列表底部操作栏，导入、恢复与同步各从页头打开。界面规格见 [design.md](design.md)。
+- [会话详情优先显示标题与预览](../.agents/notes/implemented/feature/2026-12-01-simplify-session-detail.md)。
 - [窄屏浮动面板点外面就收起](../.agents/notes/implemented/bug-fix/2026-11-13-overlay-closes-on-outside-click.md)：
   窄屏的详情遮罩接住列表上的点击，关闭详情。遮罩放在主栏内，项目列表仍然可用。
 - [点整行看详情](../.agents/notes/implemented/architecture/2026-11-13-row-click-shows-the-detail.md)：
@@ -369,17 +367,14 @@
   （`migrateResult.ts` / `deleteResult.ts`：结论、收据与复核、没搬的每类一句、远端那一步；类别与条数，
   不列 id）。
 - [导出与导入是两处入口](../.agents/notes/implemented/architecture/2026-11-12-export-and-import-are-two-doors.md)：
-  导出跟着勾选走（动作行里按下去就打包下载，不弹窗），导入跟勾选无关（状态栏那枚，640 的窄弹窗，
-  目标目录默认填左栏选中的项目）。原来那一面把列表又画了一遍（筛选条、分组、勾选框），删掉之后
-  组头 / 折叠 / 整组勾选那一套也一起没了。
+  导出使用已勾选的会话。导入从页头打开，目标目录默认填左栏选中的项目。
 - [页头照内建设置页的规格](../.agents/notes/implemented/architecture/2026-09-28-page-header-matches-the-builtin-settings.md)（已被上一条取代）
   与 [正文与次要文字照内建设置页的两档](../.agents/notes/implemented/architecture/2026-10-07-body-type-matches-the-builtin-settings.md)、
   [版面不跟着滚动条动](../.agents/notes/implemented/architecture/2026-09-28-layout-does-not-move-with-the-scrollbar.md)：
   标题那一档仍是 16px/500/24px；正文与次要文字是内建那两档（14px/20px 与 12px/18px），行高不跟着
   字号放大。那篇里的"页头两行、刷新挂在标题那一行右端"只适用于设置弹窗里的一格。
 - [勾选是整页一份、导出栏直接用它](../.agents/notes/implemented/architecture/2026-11-12-one-selection-for-the-whole-page.md)：
-  `ManagerPanel` 持有 `useSessionPicking()`，列表与导出清单共用；"撤销"（删除 / 迁移之后）与状态栏的
-  备份份数也在同一篇里。
+  `ManagerPanel` 持有 `useSessionPicking()`，列表与导出共用所选会话。
 - [弹窗正文层自己写字号](../.agents/notes/implemented/bug-fix/2026-10-12-dialog-body-declares-its-own-type.md)：
   官方 `Modal` portal 到 `document.body`，落在那套 `.dsm-root` 之外——弹窗正文层不写字号就继承文档根
   的 16px（会话内容视图的计数、事件卡脚注、错误句都掉在那儿）。
@@ -403,11 +398,10 @@
 - [选行工具全站只有一对](../.agents/notes/implemented/bug-fix/2026-10-08-one-pair-of-pick-tools.md)：
   两张带勾选的清单共用一对常驻的「全选 / 清空」（同一套作用面与禁用判据），位置是清单之上那一行的
   右端；清单就是整张卡时在卡头，清单是卡片里的一段时在它上方那一行。
-- [备份清单是独立分页](../.agents/notes/implemented/architecture/2026-10-07-backups-are-their-own-page.md)：
-  迁移 / 删除 / 同步覆盖三种来路共用一张清单，页签排在动作页之后、「说明」之前。
+- [备份清单是独立分页](../.agents/notes/implemented/architecture/2026-10-07-backups-are-their-own-page.md)记录了早期布局。
+  当前从页头「恢复」查看迁移、删除与同步替换的备份。
 - [页面分两份加载，清单没到之前先说实话](../.agents/notes/implemented/architecture/2026-10-07-page-loads-in-two-phases.md)：
-  `GET /meta` 先给「库在哪、这个宿主有哪些能力位」（不扫库），`GET /state` 是它的超集；清单到位前
-  那几处说「读取中…」，不把"0 个会话""这个宿主没有这个能力"当成结论画上去。
+  当前通过 `GET /panel/events` 先发送 `ready`，再发送会话清单 `snapshot`。清单到位前显示「读取中…」。
 - [目录字段是一个值控件，三条改值的路](../.agents/notes/implemented/architecture/2026-09-27-directory-field-is-one-value-control.md)
   与 [「浏览…」按宿主的能力走](../.agents/notes/implemented/bug-fix/2026-09-27-browse-follows-the-picker-capability.md)：
   任意绝对路径要一个值控件，而目录选择器是一只互斥的能力位服务。
