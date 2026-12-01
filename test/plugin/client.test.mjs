@@ -1726,7 +1726,8 @@ test('客户端产物：导出导的就是列表里勾的那些，中间不再�
     ],
     workspaces: [],
   }
-  const mounted = mount({ state, panel: 'manage', arrays: [['s-1', 's-2']] })
+  const requests = []
+  const mounted = mount({ state, panel: 'manage', arrays: [['s-1', 's-2']], fetch: (...args) => { requests.push(args) } })
   const tree = mounted.registrations[0].component(mounted.registrations[0].registration.inject())
   const text = strings(tree)
   assert.ok(text.includes('list.selected:{"count":2}'), '列表自己报出勾了两条')
@@ -1734,7 +1735,11 @@ test('客户端产物：导出导的就是列表里勾的那些，中间不再�
   const exportButton = elementsOf(actionRow).find((el) => el.type === 'button' && strings(el)[0] === 'export.action')
   assert.ok(exportButton !== undefined, '动作行上有「导出所选」')
   assert.equal(exportButton.props.disabled, false, '勾上就能按')
-  assert.equal(exportButton.props['aria-haspopup'], undefined, '它不弹窗：按下去就打包下载')
+  assert.equal(exportButton.props['aria-haspopup'], 'dialog', '导出按钮打开确认窗口')
+  mounted.sets.length = 0
+  exportButton.props.onClick()
+  assert.deepEqual([...mounted.sets[0].value], ['s-1', 's-2'], '保存当前勾选供确认')
+  assert.equal(requests.length, 0, '打开确认窗口不发出导出请求')
 })
 
 test('客户端产物：「会话」页把侧边栏看不见的那三类标出来，并给出归档与删除入口', { skip }, () => {
@@ -4359,7 +4364,7 @@ test('客户端产物：会写入磁盘的四个动作各自只有一个入口�
   assert.ok(manage.includes('manage.delete.action'), '「会话」页的写入口是「删除所选」')
   // 迁移并进同一页之后，它那枚「迁移」也在这条动作行上（写入发生在它自己的弹窗里）。
   assert.ok(manage.includes('migrate.action'), '「会话」页的动作行上还有「迁移」')
-  assert.ok(importPanel.includes('import.action'), '导入那面的写入口是「导入」（导出不问，按下去就下载）')
+  assert.ok(importPanel.includes('import.action'), '导入那面的写入口是「导入」')
   assert.ok(sync.includes('sync.action'), '同步的写入口是「同步」')
 })
 

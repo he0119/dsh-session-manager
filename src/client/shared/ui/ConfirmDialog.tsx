@@ -38,7 +38,7 @@ export interface ConfirmDialogProps {
    * 勾上才按得动。官方那枚原语本身只收一句话（`description` 是字符串，没有放清单的位置），而这几个
    * 动作的正文正是"将要发生什么"的清单，所以照着它的排法做在本组件里，清单留下来。
    */
-  acknowledge: string
+  acknowledge?: string
   /**
    * 正在做的时候主按钮显示的那句话（「删除中…」）。
    *
@@ -142,7 +142,7 @@ export function ConfirmDialog({
             variant="primary"
             className="dsm-dialogConfirm"
             onClick={onConfirm}
-            disabled={busy || planning || error !== null || disabled || !acknowledged}
+            disabled={busy || planning || error !== null || disabled || (acknowledge !== undefined && !acknowledged)}
           >
             {busy ? busyLabel : confirmLabel}
           </Button>
@@ -158,7 +158,7 @@ export function ConfirmDialog({
           风险那一块照官方 RiskConfirmation 的排法：警告图标 + 一句话，下面是「我明白」那枚勾选，
           主按钮勾上才按得动。忙起来（正在做）就撤掉这两样——那一步已经没有可确认的东西了。
         */}
-        {!busy && (
+        {!busy && acknowledge !== undefined && (
           <>
             <div className="dsm-risk">
               <IconWarningOutlineRegular size={18} className="dsm-riskIcon" />
