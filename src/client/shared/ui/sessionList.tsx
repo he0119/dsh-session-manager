@@ -44,6 +44,10 @@ export interface RowSession extends SessionFacts {
   readonly createdAt: number
   readonly lastActiveAt?: number
   readonly bytes: number
+  /** 日志格式代次（最高那一代，见 `SessionSummary.version`）；缺字段 = 这个宿主没报，不显示标签。 */
+  readonly version?: number
+  /** 目录里实际躺着哪几代（升序，见 `SessionSummary.generations`）；右栏逐个列出来。 */
+  readonly generations?: readonly number[]
   /** 子智能体挂在哪条会话下面（平铺之后用来提示"父在别的项目里"，见 planRows.parentDirNote）。 */
   readonly parentSession?: string
 }
@@ -274,6 +278,18 @@ export function SessionRow({
   // 行上显示标题、id 退到悬浮提示（见 planRows.sessionLabel）。
   const label = sessionLabel(session)
   const tags = sessionTags(session, { ungrouped: ungroupedTag })
+  /*
+   * 版本那枚标签只在「会话」页挂：那一页是看"这条会话是什么"的地方，导出 / 挑选两个清单是"要不要动它"，
+   * 多一枚与动作无关的标签只是噪声。数字来自 `/state` 的 `version`（最高那一代），缺字段就不画。
+   */
+  const versionTag =
+    variant !== 'manage' || session.version === undefined ? null : (
+      <Hint text={t('tag.versionTip', { version: session.version })}>
+        <span className="dsm-tag">
+          <Tag tone="neutral">{t('tag.version', { version: session.version })}</Tag>
+        </span>
+      </Hint>
+    )
   // 给了 onOpenDetail 的行是"点哪儿都看详情"：这一行因此必须是 <div>（<label> 的默认动作是把点击
   // 转给勾选框）。别的页（导出 / 迁移挑选）仍旧是 <label>：那里点哪儿都是勾选。
   const interactive = onOpenDetail !== undefined
@@ -307,6 +323,7 @@ export function SessionRow({
           </span>
         </Hint>
       ))}
+      {versionTag}
       {note !== undefined && (
         <Hint text={note.tip}>
           <span className="dsm-tag">

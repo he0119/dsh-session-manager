@@ -44,6 +44,7 @@ const session = (id: string, parentSession?: string, options: { subagent?: boole
     dir: `/sessions/p/${id}`,
     cwd: '/p',
     createdAt: 1,
+    version: 4,
     header: {
       type: 'session',
       version: 4,

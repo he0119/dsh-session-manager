@@ -35,6 +35,10 @@
   工作目录，并要求在本机是绝对路径，别的机器（别的系统）的写法会让整条会话读不出来，所以导入应用与
   「修日志路径」会把**本机不认的**那些值跟着会话根一起改（见
   [决策](../.agents/notes/implemented/bug-fix/2026-11-13-imported-working-directory-paths.md)）。
+- **各代次的头部字段不完全一样**：v0/v1 没有 `isSeeded`，用可选的 `seedLength`（继承前缀有多长）表示
+  "带种子"，`delegationDepth` 也可能缺席。读日志的一方要按代次补默认值，不能拿最新那一代的必填集去核
+  老文件——那样一份 v0 日志会被判成坏文件（做法见 `src/shared/library/discovery.ts` 的
+  `parseSessionHeader()`）。
 - **事件**（之后每行一条）：`type`、`seq`、`time`、`data`。常见的有 `user/message`、
   `assistant/message`、`turn/…`、`session/end-seed`。
 - **附件不在日志里**：只有一条内容寻址的引用（`{"attachmentId":"sha256:…"}`），字节在宿主的附件库

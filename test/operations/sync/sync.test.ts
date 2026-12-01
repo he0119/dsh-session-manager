@@ -347,6 +347,7 @@ function fakeSession(id: string, entries: Array<[string, number]>, title?: strin
     id,
     cwd: '/opt/work/proj',
     createdAt,
+    version: 4,
     header: { type: 'session', version: 4, id, createdAt, cwd: '/opt/work/proj', isSeeded: false, delegationDepth: 0 },
     files: entries.map(([sha, version]) => ({
       name: `session.v${version}.jsonl.zstd`,

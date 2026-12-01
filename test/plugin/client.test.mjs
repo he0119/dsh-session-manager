@@ -1592,10 +1592,10 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
     problems: [],
     pickerKind: 'browse',
     sessions: [
-      { id: 's-1', cwd: '/home/u/dev/alpha', createdAt: 3, dir: '/home/u/dev/alpha', bytes: 2048, files: [], ungrouped: false },
-      { id: 's-2', cwd: '/home/u/dev/alpha', createdAt: 2, dir: '/home/u/dev/alpha', bytes: 1024, files: [], ungrouped: true },
-      { id: 's-3', cwd: '/home/u/dev/beta', createdAt: 1, dir: '/home/u/dev/beta', bytes: 512, files: [], ungrouped: true },
-      { id: 's-4', cwd: '/home/u/dev/beta', createdAt: 0, dir: '/home/u/dev/beta', bytes: 256, files: [], blank: true, ungrouped: false, hidden: 'blank' },
+      { id: 's-1', cwd: '/home/u/dev/alpha', createdAt: 3, dir: '/home/u/dev/alpha', bytes: 2048, files: [], ungrouped: false, version: 4 },
+      { id: 's-2', cwd: '/home/u/dev/alpha', createdAt: 2, dir: '/home/u/dev/alpha', bytes: 1024, files: [], ungrouped: true, version: 3 },
+      { id: 's-3', cwd: '/home/u/dev/beta', createdAt: 1, dir: '/home/u/dev/beta', bytes: 512, files: [], ungrouped: true, version: 4 },
+      { id: 's-4', cwd: '/home/u/dev/beta', createdAt: 0, dir: '/home/u/dev/beta', bytes: 256, files: [], blank: true, ungrouped: false, hidden: 'blank', version: 4 },
     ],
     workspaces: [{ id: 'w1', path: '/home/u/dev/alpha', title: '工作区甲', sessionIds: ['s-1'] }],
   }
@@ -1642,6 +1642,11 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   // 标签与「会话」页同一套：没被认领的那几条挂「未分组」，空白那条挂它自己的标签
   assert.ok(text.includes('list.ungrouped'), '「未分组」是行上的标签（不是第二种来源）')
   assert.ok(rowParts(rows.find((row) => strings(row).includes('s-4'))).tags.includes('tag.blank'), '空白那条在行上标出来')
+  // 每一行都标着这条会话的日志代次（`/state` 的 `version`）：v3 与 v4 各是各的标签，不能一律写死。
+  const versionTagOf = (id) =>
+    rowParts(rows.find((row) => strings(row).includes(id))).tags.find((tag) => String(tag).startsWith('tag.version'))
+  assert.ok(versionTagOf('s-1') !== undefined, '每一行都有版本标签')
+  assert.notEqual(versionTagOf('s-1'), versionTagOf('s-2'), 'v4 与 v3 两条的标签说的是各自的代次')
   // 这一页没有勾不动的行（锁只给子智能体，这一份里没有）：隐藏的那条也能勾——归档 / 删除要它，
   // 迁移那一侧不许它，靠"不进计划 + 弹窗里说明"表达。
   const labels = fresh.mounted.recorded.filter(
