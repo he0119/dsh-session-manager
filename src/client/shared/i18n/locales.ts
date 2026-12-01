@@ -68,7 +68,6 @@ export const zh = {
   'list.selection.archive': '归档',
   'list.selection.visible': '当前筛选内 {count} 条',
   'list.selection.retain': '仅保留当前筛选内的选择',
-  'list.selectGroup': '整组勾选／取消：{name}',
   'list.unregisteredDir': '未加入工作区',
   'list.ungroupedTip':
     '不属于任何工作区，但侧边栏会显示它——就是侧边栏「未分组」那一组。工作区被删掉，或它的目录被改名、删掉之后，会话会落到这里。',
@@ -255,6 +254,12 @@ export const zh = {
   // ---- 会话（逐条管理：归档 / 重算名称 / 迁移 / 删除） ----
   'manage.title': '会话库',
   'manage.hint': '包含侧边栏未显示的会话。',
+  // 左栏（工作区树）：一个工作区一行，三角展开它下面的会话。
+  'manage.rail.title': '工作区',
+  'manage.rail.expand': '展开「{name}」',
+  'manage.rail.collapse': '收起「{name}」',
+  'manage.rail.pickGroup': '勾选「{name}」里的会话',
+  'manage.rail.empty': '还没有登记工作区：这里会列出会话库里出现过的目录。',
   'manage.archive.unavailable':
     '这个宿主没有归档能力（只有 Web profile 才有），删除不受影响。',
   'manage.archive.action': '归档所选',
@@ -410,12 +415,9 @@ export const zh = {
   'list.filter.selected': '已选类别',
   'list.filter.clear': '清除类别筛选',
   'list.filter.done': '完成',
-  'list.project.label': '项目',
-  'list.tree.label': '项目',
   'list.tree.open': '项目',
   'list.project.column': '项目',
   'list.project.all': '全部项目',
-  'list.project.search': '搜索项目名称或路径',
   'list.sort.title': '标题',
   'list.sort.size': '大小',
   'list.sort.time': '最近活动',
@@ -819,7 +821,6 @@ export const en: LocaleDictOf<typeof NS> = {
   'list.selection.archive': 'Archive',
   'list.selection.visible': '{count} in current results',
   'list.selection.retain': 'Keep only selection in current results',
-  'list.selectGroup': 'Select or clear this whole group: {name}',
   'list.unregisteredDir': 'not a workspace yet',
   'list.ungroupedTip':
     'No workspace holds it, and the sidebar still shows it — exactly the sidebar’s Ungrouped group. A session lands here once its workspace is deleted, or its directory is renamed or deleted.',
@@ -998,6 +999,11 @@ export const en: LocaleDictOf<typeof NS> = {
 
   'manage.title': 'Session library',
   'manage.hint': 'Includes sessions hidden from the sidebar.',
+  'manage.rail.title': 'Workspaces',
+  'manage.rail.expand': 'Expand {name}',
+  'manage.rail.collapse': 'Collapse {name}',
+  'manage.rail.pickGroup': 'Tick the sessions in {name}',
+  'manage.rail.empty': 'No workspaces registered yet: the directories that show up in the library are listed here.',
   'manage.archive.unavailable':
     'This host cannot archive (Web profile only); deleting still works.',
   'manage.archive.action': 'Archive selected',
@@ -1151,12 +1157,9 @@ export const en: LocaleDictOf<typeof NS> = {
   'list.filter.selected': 'Selected categories',
   'list.filter.clear': 'Clear category filters',
   'list.filter.done': 'Done',
-  'list.project.label': 'Project',
-  'list.tree.label': 'Projects',
   'list.tree.open': 'Projects',
   'list.project.column': 'Project',
   'list.project.all': 'All projects',
-  'list.project.search': 'Search project names or paths',
   'list.sort.title': 'Title',
   'list.sort.size': 'Size',
   'list.sort.time': 'Last activity',

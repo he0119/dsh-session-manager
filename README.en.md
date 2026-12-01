@@ -46,8 +46,8 @@ After the restart the sidebar gains a **Session management** icon that opens as 
 | The **Sync** section on the plugin page | Configure WebDAV: remote URL, machine id, username and password, path mapping, auto sync (the page header's **Plugin settings** jumps straight there) |
 | 6 model tools | Just say "move this project's sessions to `~/dev/xxx`" and let the model preview first, apply second |
 
-The page has three parts: the project rail on the left (click a project to see only it, hover a
-project row for a whole-group checkbox, with the filter chips at the bottom of the rail), the flat
+The page has three parts: the workspace rail on the left (click a name to see only it, click the
+caret to expand the sessions inside, hover a row for a whole-group checkbox), the flat
 library table in the middle (with a title / id search box above it; clicking a row hands it to the
 panel on the right, and ticking is done with the checkbox on the left), and the details of the
 selected session on the right. Import and Restore sit in the page header; sync is the state button in

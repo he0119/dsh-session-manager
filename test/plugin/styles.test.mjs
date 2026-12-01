@@ -519,10 +519,28 @@ test('右栏详情：340px，窄到 1180px 收成浮层，没选会话时不出�
   )
 })
 
-test('项目菜单按需展开，详情和批量栏随状态出现', () => {
-  assert.match(ruleBody('.dsm-tree'), /position-area:\s*block-end/, '项目菜单跟随入口')
-  assert.match(ruleBody('.dsm-tree:popover-open'), /display:\s*flex/, '在原生浮层打开时显示内容')
-  assert.match(ruleBody('.dsm-tree:not(:popover-open)'), /display:\s*none/, '项目菜单关闭时让出列表空间')
+test('左栏常驻一列（折叠只靠三角的朝向），详情和批量栏随状态出现', () => {
+  // 左栏是常驻的一列，不是浮层：工作区与它里面的会话是一棵树，摊在左边才看得出哪条属于哪儿。
+  assert.match(ruleBody('.dsm-rail'), /width:\s*224px/, '左栏是一列固定的宽度')
+  assert.match(ruleBody('.dsm-rail'), /flex:\s*none/, '它不跟着别的东西收放')
+  // 折叠与展开只靠同一个三角转 90 度：换图标会让两档的尺寸对不齐。
+  assert.match(
+    ruleBody(".dsm-railCaret[aria-expanded='false'] svg"),
+    /rotate\(-90deg\)/,
+    '折叠时三角朝右',
+  )
+  // 整组勾选框平时收起、悬停或已经勾了才显形（静止时也看得见「我勾了两条」）。
+  assert.match(ruleBody('.dsm-railCheck'), /opacity:\s*0/, '整组勾选框平时收起')
+  assert.match(
+    ruleBody('.dsm-railRow:hover .dsm-railCheck, .dsm-railRow:focus-within .dsm-railCheck'),
+    /opacity:\s*1/,
+    '悬停或键盘落上去就显形',
+  )
+  assert.match(
+    ruleBody('.dsm-railCheck:has(input:checked), .dsm-railCheck:has(input:indeterminate)'),
+    /opacity:\s*1/,
+    '勾了就一直显形',
+  )
   assert.match(ruleBody(".dsm-inspector[data-empty='true']"), /display:\s*none/, '未打开详情时让出列表空间')
   assert.match(ruleBody('.dsm-bulkActions[hidden]'), /display:\s*none/, '无选择时隐藏批量操作')
   assert.match(ruleBody('.dsm-scrim'), /position:\s*absolute/, '窄屏遮罩不挤压列表')
@@ -751,8 +769,11 @@ test('手绘控件同一套皮：尺寸跟着官方那两档，焦点环一个�
   assert.match(chip, /padding:\s*0\s*8px/, '内容视图筛选按钮保持 20px 高')
   assert.match(chip, /border:\s*1px solid var\(--dsw-alias-border-l2/, '边框也走同一个 token')
 
-  const tree = ruleBody('.dsm-treePick')
-  assert.match(tree, /cursor:\s*pointer/, '项目树那一行整块可点，光标得说出来')
+  const railRow = ruleBody('.dsm-railPick')
+  assert.match(railRow, /cursor:\s*pointer/, '左栏那一行整块可点，光标得说出来')
+  const railSession = ruleBody('.dsm-railSession')
+  assert.match(railSession, /cursor:\s*pointer/, '展开出来的会话行同样可点')
+  assert.match(railSession, /margin-left:\s*38px/, '会话行缩进到工作区名字那一列下面')
 
   for (const selector of ['.dsm-chip:focus-visible', '.dsm-crumb:focus-visible', '.dsm-pathValue:focus-visible']) {
     const ring = ruleBody(selector)

@@ -621,21 +621,13 @@ export const CSS = `
   min-width: 0;
   min-height: 0;
 }
-.dsm-tree {
-  inset: auto;
-  margin: 6px;
-  position-area: block-end span-inline-end;
-  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
-  box-sizing: border-box;
-  width: min(320px, calc(100vw - 24px));
-  max-height: min(360px, calc(100dvh - 24px));
-  overflow: hidden;
-}
-.dsm-tree:popover-open { display: flex; flex-direction: column; gap: 8px; }
-.dsm-tree:not(:popover-open) { display: none; }
-.dsm-treeToggle { max-width: min(220px, 100%); }
-.dsm-projectButtonLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dsm-treeList {
+/*
+ * 左栏：工作区树。它是**常驻一列**，不是浮层——工作区与它里面的会话本来就是一棵树，摊在左边才一眼看得出
+ * 哪条属于哪儿。宽度按「12px 的名字能放下十来个字」那一档给：再宽列表就窄了，再窄名字全成省略号。
+ */
+.dsm-rail { flex: none; width: 224px; min-height: 0; padding: 12px 8px; gap: 6px; }
+.dsm-railHead { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 2px; }
+.dsm-railList {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -645,23 +637,67 @@ export const CSS = `
   margin: 0 -4px;
   scrollbar-gutter: stable;
 }
-.dsm-treeRow { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px; border-radius: 8px; }
-.dsm-treeRow:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 6%, transparent); }
-.dsm-treeRow[data-selected='true'] {
+.dsm-railHint { padding: 2px 6px; }
+.dsm-railAll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dsm-railAllName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.dsm-railAll:hover, .dsm-railRow:hover, .dsm-railSession:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #1f2329) 6%, transparent);
+}
+.dsm-railAll[data-selected='true'], .dsm-railRow[data-selected='true'] {
   background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 12%, transparent);
 }
+.dsm-railRow { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 6px; border-radius: 8px; }
 /*
- * 行上的整组勾选框：平时收起，悬停 / 键盘落在这一行时出现；已经勾了（含勾了一半）就一直显形——
- * 否则"我勾了两条"这件事在静止状态下看不见。
+ * 三角：只画那个图标，别的什么都不画（本页的控件外观一律走官方原语，这里给的是布局与旋转）。
+ * 折叠时转成朝右，展开时朝下——同一个图标两种意思，靠变换而不是换图标，免得两个尺寸对不齐。
  */
-.dsm-treeCheck { flex: none; width: 14px; display: flex; align-items: center; opacity: 0; }
-.dsm-treeRow:hover .dsm-treeCheck, .dsm-treeRow:focus-within .dsm-treeCheck { opacity: 1; }
-.dsm-treeCheck:has(input:checked), .dsm-treeCheck:has(input:indeterminate) { opacity: 1; }
+.dsm-railCaret {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  color: var(--dsw-alias-label-secondary, #646a73);
+  cursor: pointer;
+}
+.dsm-railCaret svg { transition: transform 120ms ease-out; }
+.dsm-railCaret[aria-expanded='false'] svg { transform: rotate(-90deg); }
+.dsm-railCaret:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #3370ff);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
 /*
- * 名字与条数是同一个按钮：点整行就是"只看这个项目"。勾选框是它的兄弟节点，不是它的子节点——
- * 按钮里套 checkbox 是非法嵌套，点勾选框也会被读成"选了项目"。
+ * 工作区行上的整组勾选框：平时收起，悬停 / 键盘落在这一行时出现；已经勾了（含勾了一半）就一直显形——
+ * 否则「我勾了两条」这件事在静止状态下看不见。
  */
-.dsm-treePick {
+.dsm-railCheck { flex: none; width: 14px; display: flex; align-items: center; opacity: 0; }
+.dsm-railRow:hover .dsm-railCheck, .dsm-railRow:focus-within .dsm-railCheck { opacity: 1; }
+.dsm-railCheck:has(input:checked), .dsm-railCheck:has(input:indeterminate) { opacity: 1; }
+.dsm-railPick {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -674,16 +710,64 @@ export const CSS = `
   font: inherit;
   color: inherit;
   text-align: left;
-  /* 它整块都是可点的（选中这个项目），光标得说出来；悬停底色在它外面那层行上。 */
-  cursor: pointer;
   cursor: pointer;
 }
-.dsm-treePick:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #3370ff); outline-offset: 1px; border-radius: 6px; }
-.dsm-treeIcon { flex: none; width: 14px; height: 14px; }
-.dsm-treeName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.dsm-treeCount { flex: none; font-size: 11px; color: var(--dsw-alias-label-secondary, #646a73); font-variant-numeric: tabular-nums; }
-.dsm-treeRow[data-selected='true'] .dsm-treeName { color: var(--dsw-alias-label-primary, #1f2329); font-weight: 500; }
-.dsm-treeRow[data-selected='true'] .dsm-treeCount { color: var(--dsw-alias-brand-primary, #3370ff); }
+.dsm-railPick:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #3370ff);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+.dsm-railIcon { flex: none; display: flex; width: 14px; height: 14px; }
+.dsm-railName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.dsm-railCount {
+  flex: none;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary, #646a73);
+  font-variant-numeric: tabular-nums;
+}
+.dsm-railRow[data-selected='true'] .dsm-railName { font-weight: 500; color: var(--dsw-alias-label-primary, #1f2329); }
+.dsm-railRow[data-selected='true'] .dsm-railCount { color: var(--dsw-alias-brand-primary, #3370ff); }
+/*
+ * 展开出来的会话行：左边空出「三角 16 + 勾选框 14 + 两道间距」那一段，于是它落在工作区名字那一列下面，
+ * 层次不用另画竖线也看得出来。右端是相对时间（绝对时间 16 个字符在 224px 里放不下）。
+ */
+.dsm-railSession {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  margin-left: 38px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dsm-railSession:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #3370ff);
+  outline-offset: 1px;
+}
+.dsm-railSessionTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-primary, #1f2329);
+}
+.dsm-railSessionTime {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dsw-alias-label-secondary, #646a73);
+  font-variant-numeric: tabular-nums;
+}
+.dsm-railSession[data-selected='true'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3370ff) 12%, transparent); }
+.dsm-railSession[data-selected='true'] .dsm-railSessionTitle { color: var(--dsw-alias-label-primary, #1f2329); }
 /* 窄屏详情打开时，点击列表上的遮罩收起详情。 */
 .dsm-scrim {
   display: none;

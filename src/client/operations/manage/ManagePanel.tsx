@@ -58,9 +58,11 @@ import { DirectoryField, useDirectoryFields } from '../../shared/ui/DirectoryFie
 import { ProgressBlock } from '../../shared/ui/ProgressBlock.tsx'
 import { SessionInspector } from './SessionInspector.tsx'
 import { Hint } from '../../shared/ui/Hint.tsx'
-import { SessionTree } from './SessionTree.tsx'
+import { WorkspaceRail } from './WorkspaceRail.tsx'
+import { expandTo, toggleExpanded as toggleExpandedInSet, type RailGroup } from './workspaceRail.ts'
 import { TranscriptDialog } from '../transcript/TranscriptDialog.tsx'
 import { groupSessions } from '../../shared/logic/groups.ts'
+import { agoLabel } from '../../shared/logic/relativeTime.ts'
 import {
   deleteFamilyNote,
   directoryTargetRows,
@@ -278,6 +280,15 @@ export function ManagePanel({
   // 「项目」这一格由页面外壳持有（导入要拿它当目标目录的初值，见 ManagerPanel 的说明），这里只读写它。
   const projectPath = project?.path ?? null
   /**
+   * 左栏里展开着的那几个工作区（按路径记）。
+   *
+   * 起手全折叠：库大的时候一屏铺开几十条会话没用，先看见有哪几个工作区、想看哪个再展开。
+   * 用 `new Set()` 起头而不是 `null`：界面冒烟按位置把种子发给 `null` 起头的那些状态，这里插一个
+   * `null` 会让后面那些整体错一格（与 `focusId` / `backupCount` 同一条理由）。也**不能**写成惰性
+   * 初始化的函数——假钩子把初始值原样当状态用，函数会被当成集合本身（`expanded.has is not a function`）。
+   */
+  const [railExpanded, setRailExpanded] = React.useState<ReadonlySet<string>>(new Set<string>())
+  /**
    * 表头那一列的排序：点一下换列，再点一下换方向。
    *
    * 同样用对象状态：它不该占掉字符串种子的位置。默认按时间从新到旧——这一页最常见的问法是
@@ -309,31 +320,41 @@ export function ManagePanel({
     [sessions, state],
   )
   /**
-   * 每个项目右端那个条数：数的是**顶层会话**（子智能体折在父会话下面，不进去）。
+   * 左栏那份：每个工作区的称呼、右端那个条数、以及展开时列在它下面的会话。
    *
-   * 与清单里看到的一致：点进这个项目，列出来的就是这么多行。父在别的项目、或父不在这份清单里的
-   * 子智能体自己当顶层，照旧算一条——否则点了项目却一条都数不出来。
+   * 条数数的是**顶层会话**（子智能体折在父会话下面，不进去）：与清单里看到的一致——点进这个工作区，
+   * 列出来就是这么多行。父在别的工作区、或父不在这份清单里的子智能体自己当顶层，照旧算一条，否则
+   * 点了工作区却一条都数不出来。
+   *
+   * 会话的称呼与时间在这里一次翻好（`sessionLabel()` 与相对时间都要 `t`），左栏只管摆：那一层不碰
+   * 文案，判据留在 `workspaceRail.ts`。
    */
-  const projectRowCounts = React.useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const group of projectGroups) counts.set(group.path, foldSubagents(group.sessions).roots.length)
-    return counts
-  }, [projectGroups])
-  const projectOptions = React.useMemo(
+  const railGroups = React.useMemo<RailGroup[]>(
     () =>
       projectGroups.map((group) => {
         const label = projectLabel(
           { path: group.path, title: group.title, repo: state?.repos?.[group.path] },
           t,
         )
+        const roots = foldSubagents(group.sessions).roots
         return {
           path: group.path,
           name: label.name,
-          count: projectRowCounts.get(group.path) ?? group.sessions.length,
           tip: label.tip,
+          count: roots.length,
+          sessions: roots.map((session) => {
+            const named = sessionLabel(session)
+            return {
+              id: session.id,
+              title: named.text,
+              tip: named.tip,
+              time: agoLabel(t, new Date(session.lastActiveAt ?? session.createdAt).toISOString()),
+              subagent: session.origin === 'subagent',
+            }
+          }),
         }
       }),
-    [projectGroups, projectRowCounts, state, t],
+    [projectGroups, state, t],
   )
   /** 一行属于哪个项目：组头的称呼规则（项目身份优先、没有身份用标题、再没有用路径）。 */
   const projectNameOf = React.useCallback(
@@ -443,6 +464,31 @@ export function ManagePanel({
   /** 项目行上的勾选框：整组勾选／取消，作用面同上（筛出来的那些）。 */
   const toggleProject = (path: string): void => {
     picking.toggleGroup(listed.filter((session) => (session.cwd ?? '') === path))
+  }
+  /**
+   * 左栏三角：展开或收起一个工作区。
+   *
+   * 它**不改**「只看哪个工作区」：折叠起来看别的、再展开回来，清单不该跟着换。所以它是 `toggle`，
+   * 而下面两处是 `expandTo`。
+   */
+  const toggleRailGroup = (path: string): void => {
+    setRailExpanded((current) => toggleExpandedInSet(current, path))
+  }
+  /**
+   * 左栏点工作区名：只看这一个（`null` = 全部），并且把它摆成展开着。
+   *
+   * 那一下的意思就是「我要看它里面的」，所以顺手展开；已经展开着时 `expandTo()` 返回同一个引用，
+   * 不触发重画。
+   */
+  const pickFromRail = (path: string | null): void => {
+    setProject?.({ path })
+    if (path !== null) setRailExpanded((current) => expandTo(current, path))
+  }
+  /** 左栏点会话：右栏摆这一条，并展开它所在的工作区（从「全部」点过来时它可能还折叠着）。 */
+  const openFromRail = (id: string): void => {
+    setDetail({ id })
+    const target = sessions.find((session) => session.id === id)
+    setRailExpanded((current) => expandTo(current, target?.cwd ?? ''))
   }
 
   /**
@@ -964,19 +1010,27 @@ export function ManagePanel({
       ))}
 
       <div className="dsm-workbench">
+        {/*
+          左栏：工作区树。常驻一列而不是卡头那颗菜单——工作区与它里面的会话是一棵树，摊在左边才看得出
+          哪条属于哪儿。菜单原先管的另外两件事也在这里：点名字＝只看它，行首的勾选框＝整组勾选。
+        */}
+        <WorkspaceRail
+          t={t}
+          groups={railGroups}
+          total={topLevelTotal}
+          projectPath={projectPath}
+          expanded={railExpanded}
+          focusedId={inspected?.id ?? null}
+          loading={state === null}
+          pickState={treePickState}
+          onToggleGroup={toggleProject}
+          onToggleExpanded={toggleRailGroup}
+          onPick={pickFromRail}
+          onOpen={openFromRail}
+        />
         <div className="dsm-workbenchMain">
           <div className="dsm-card dsm-cardFill">
             <div className="dsm-cardHead">
-              <SessionTree
-                t={t}
-                total={topLevelTotal}
-                options={projectOptions}
-                value={projectPath}
-                onPick={(path) => setProject?.({ path })}
-                pickState={treePickState}
-                onToggleGroup={toggleProject}
-                loading={state === null}
-              />
               <SessionSearch filter={filter} t={t} />
               {state !== null && <SessionFilterMenu filter={filter} t={t} />}
               <span className="dsm-spacer" />

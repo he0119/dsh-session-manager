@@ -1499,10 +1499,10 @@ test('客户端产物：清单还没到时，底部状态栏说库在哪与「�
   // 列表那一格同理：清单没到说"读取中…"，不说"这个会话库里还没有会话"（默认页就是「会话」）
   const empties = withMeta.recorded.filter((node) => String(node.props?.className) === 'dsm-empty')
   assert.deepEqual(strings(empties[0]), ['loading'], '空列表那一格说"读取中…"')
-  // 左栏同样不能把"还没读到"画成"0 个项目"：那一刻一个项目行、一枚筛选芯片都不该有
-  const tree = withMeta.recorded.find((node) => String(node.props?.className ?? '').split(/\s+/).includes('dsm-tree'))
-  assert.ok(strings(tree).includes('loading'), '项目栏在清单没到时说"读取中…"')
-  assert.equal(strings(tree).includes('list.project.all'), false, '不画"全部项目 0"')
+  // 左栏同样不能把"还没读到"画成"0 个工作区"：那一刻一个工作区行、一条会话行都不该有
+  const rail = withMeta.recorded.find((node) => String(node.props?.className ?? '').split(/\s+/).includes('dsm-rail'))
+  assert.ok(strings(rail).includes('loading'), '左栏在清单没到时说"读取中…"')
+  assert.equal(strings(rail).includes('list.project.all'), false, '不画"全部项目 0"')
   assert.equal(
     withMeta.recorded.filter((node) => String(node.props?.className) === 'dsm-filterTrigger').length,
     0,
@@ -1651,10 +1651,10 @@ test('客户端产物：迁移并进了「会话」页——同一张列表，�
   )
   assert.equal(sortButtons.length, 3, '标题 / 大小 / 时间三列都能点着排')
   assert.ok(strings(tableHead).includes('list.project.column'), '表头里有一列叫「项目」')
-  // 项目树：平铺之后整组处理走"在左栏选一个项目 → 全选"，它代替了组头
-  const tree = fresh.mounted.recorded.find((el) => String(el.props?.className ?? '').split(/\s+/).includes('dsm-tree'))
-  assert.ok(tree, '左边有项目栏')
-  assert.ok(strings(tree).some((item) => item.includes('list.project.all')), '树上有「全部项目」')
+  // 左栏：平铺之后整组处理走"在左栏选一个工作区 → 全选"，它代替了组头
+  const rail = fresh.mounted.recorded.find((el) => String(el.props?.className ?? '').split(/\s+/).includes('dsm-rail'))
+  assert.ok(rail, '左边有工作区那一栏')
+  assert.ok(strings(rail).some((item) => item.includes('list.project.all')), '栏上有「全部项目」')
   assert.ok(fresh.mounted.recorded.some((node) => node.props?.className === 'dsm-filterTrigger'), '会话列表提供类别筛选')
 
   // 标签与「会话」页同一套：没被认领的那几条挂「未分组」，空白那条挂它自己的标签
@@ -1925,10 +1925,10 @@ test('客户端产物：「会话」页把子智能体折在父会话下面，�
   // 另一个项目，自己当顶层，算一条），「全部项目」是两张清单加起来的那 4 行。
   assert.deepEqual(
     mounted.recorded
-      .filter((node) => String(node.props?.className) === 'dsm-treeCount')
+      .filter((node) => String(node.props?.className) === 'dsm-railCount')
       .map((node) => String(node.props.children)),
     ['4', '3', '1'],
-    '项目树上的条数不含折起来的子智能体',
+    '左栏上的条数不含折起来的子智能体',
   )
   // 状态栏那句「N 个会话」同理：子智能体不能单独操作，不算进"库里有几条"
   const statusLine = mounted.recorded.find((node) => String(node.props?.className) === 'dsm-statusLib')
@@ -3197,43 +3197,51 @@ test('客户端产物：「会话」页平铺——项目树代替组头，整�
     '折叠工具栏也不在会话页上了（它仍然属于导出页）',
   )
 
-  // 左栏：全部项目 + 两个项目，各带条数；默认选中「全部项目」
-  const tree = recorded.find((node) => String(node.props?.className ?? '').split(/\s+/).includes('dsm-tree'))
-  assert.ok(tree, '左边有项目与筛选那一栏')
-  assert.equal(tree.props['aria-label'], 'list.tree.label')
-  assert.equal(tree.props.id, 'dsm-tree', '卡头那枚开关用 aria-controls 指着它')
-  const treeRows = recorded.filter((node) => String(node.props?.className) === 'dsm-treeRow')
-  assert.deepEqual(treeRows.map((node) => strings(node).join('|')), [
+  // 左栏：全部项目 + 两个工作区，各带条数；默认选中「全部项目」，工作区默认折叠
+  const rail = recorded.find((node) => String(node.props?.className ?? '').split(/\s+/).includes('dsm-rail'))
+  assert.ok(rail, '左边有工作区那一栏')
+  assert.equal(rail.props['aria-label'], 'manage.rail.title')
+  assert.deepEqual(strings(recorded.find((node) => String(node.props?.className) === 'dsm-railAll')), [
     'list.project.all',
+  ], '「全部项目」那一行是入口')
+  const railRows = recorded.filter((node) => String(node.props?.className) === 'dsm-railRow')
+  assert.deepEqual(railRows.map((node) => strings(node).join('|')), [
     '工作区甲',
     '/home/u/dev/beta',
-  ], '项目树按"全部 + 每个项目"排')
+  ], '工作区各行：在册的写标题、未登记的写路径')
+  // 条数是数字子节点，`strings()` 只收字符串，所以单看那一枚挂钩：全部 / 工作区甲 / 未登记目录
   assert.deepEqual(
     recorded
-      .filter((node) => String(node.props?.className) === 'dsm-treeCount')
+      .filter((node) => String(node.props?.className) === 'dsm-railCount')
       .map((node) => String(node.props.children)),
     ['4', '2', '2'],
-    '每一行右端的条数（全部 / 工作区甲 / 未登记目录）',
+    '每一行右端的条数',
   )
-  assert.equal(treeRows[0].props['data-selected'], 'true', '默认选中「全部项目」')
-  // 每个项目行都有一枚整组勾选框（全部项目那一行没有：全选由卡头那一对负责）
-  assert.equal(namedElements(recorded, 'GroupCheckbox').length, 2, '两个项目各一枚整组勾选框')
+  assert.equal(
+    recorded.find((node) => String(node.props?.className) === 'dsm-railAll').props['data-selected'],
+    'true',
+    '默认选中「全部项目」',
+  )
+  // 每个工作区一行都带一枚三角，默认收起：这时它下面的会话行一条都不在
+  const carets = recorded.filter((node) => String(node.props?.className) === 'dsm-railCaret')
+  assert.equal(carets.length, 2, '两个工作区各一枚三角')
+  assert.ok(carets.every((node) => node.props['aria-expanded'] === false), '默认折叠')
+  assert.equal(
+    recorded.filter((node) => String(node.props?.className) === 'dsm-railSession').length,
+    0,
+    '折叠着的工作区不吐会话行',
+  )
+  // 工作区行上的整组勾选框（「全部项目」那一行没有：全选由卡头那一对负责）
+  assert.equal(namedElements(recorded, 'GroupCheckbox').length, 2, '两个工作区各一枚整组勾选框')
   assert.ok(
-    namedElements(recorded, 'GroupCheckbox').every((node) => String(node.props.label).startsWith('list.selectGroup')),
-    '勾选框的无障碍名字点名这个项目',
+    namedElements(recorded, 'GroupCheckbox').every((node) => String(node.props.label).startsWith('manage.rail.pickGroup')),
+    '勾选框的无障碍名字点名这个工作区',
   )
 
   // 每一行的「项目」那一格：在册项目用工作区标题，没登记的目录用路径
   assert.ok(text.includes('工作区甲'), '在册项目那一格写工作区标题')
   assert.ok(text.includes('/home/u/dev/beta'), '没登记的目录那一格写路径')
   assert.ok(text.includes('list.shown:{"shown":2,"total":4}'), '筛过之后报"显示 2 / 4 条"')
-  // 卡头这枚开关只在窄屏出现（CSS 藏起来），它是项目栏收成浮层之后唯一的入口
-  const toggle = recorded.find((node) => String(node.props?.className) === 'dsm-treeToggle')
-  assert.ok(toggle, '卡头有项目栏的窄屏开关')
-  assert.equal(toggle.props.popoverTarget, tree.props.id, '按钮控制项目菜单')
-  assert.equal(tree.props.popover, 'auto', '原生浮层默认关闭，支持退出键')
-  assert.ok(elementsOf(tree).some((node) => node.props?.placeholder === 'list.project.search'), '项目菜单可搜索')
-  assert.equal(toggle.props['aria-controls'], 'dsm-tree', '开关点名它展开的是哪一栏')
 
   /*
    * 浮层外面那层空白：窄屏有浮层打开时（左栏的项目与筛选 / 右侧的详情），点它就收起，不必先找到
