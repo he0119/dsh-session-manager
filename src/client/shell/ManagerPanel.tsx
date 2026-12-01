@@ -537,18 +537,21 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
             {t('backup.entryShort')}
           </Button>
         </Hint>
-        {/*
-          刷新的三种样子：读着是「读取中…」，刚读完是「已是最新」（1.5 秒后自动收回），其余是「刷新」。
-          中间那一档是为了把"没变"这件事说出来——宿主缓存命中时这一趟只有几十毫秒。
-        */}
-        <Button className="dsm-headAction" variant="outline" size="sm" onClick={refreshByHand} disabled={busy}>
-          {t(headerRefreshLabel(busy, refreshed))}
-        </Button>
         <Button className="dsm-headAction" variant="outline" size="sm" onClick={() => getNavigationApi()?.openPackage()} disabled={getNavigationApi() === undefined}>
           {t('sync.settings.action')}
         </Button>
         <Button className="dsm-headAction" variant="outline" size="sm" aria-haspopup="dialog" aria-expanded={surface === 'help'} onClick={() => setSurface('help')}>
           {t('page.help.open')}
+        </Button>
+        {/*
+          刷新的三种样子：读着是「读取中…」，刚读完是「已是最新」（1.5 秒后自动收回），其余是「刷新」。
+          中间那一档是为了把"没变"这件事说出来——宿主缓存命中时这一趟只有几十毫秒。
+
+          摆在最右：左边那几枚各自开一面（导入 / 恢复 / 设置 / 说明），它不打开任何东西、只把当前这一页
+          重读一遍，压在最后一格与那些"门"分开。
+        */}
+        <Button className="dsm-headAction" variant="outline" size="sm" onClick={refreshByHand} disabled={busy}>
+          {t(headerRefreshLabel(busy, refreshed))}
         </Button>
       </header>
 
