@@ -16,11 +16,10 @@
 [决策](../.agents/notes/implemented/architecture/2026-10-05-client-copy-follows-the-official-locale-mechanism.md)）。
 
 ```sh
-pnpm install          # 或 npm install（本机请用 npm，见「本机安装」）
+pnpm install --frozen-lockfile
 pnpm run build        # tsdown：三份配置 -> lib/index.js + lib/types/*.d.ts + lib/client.js
 pnpm test             # = node --test --test-isolation=none（一个进程里跑全部用例）
 pnpm run typecheck    # Host 与 Web Client 两个工程：tsconfig.test.json + tsconfig.client.json
-pnpm run check        # typecheck + test
 pnpm run check:package # 打包内容自检（要先 build，见 docs/releasing.md）
 ```
 
@@ -39,7 +38,7 @@ DSM_FIXTURE=/path/to/backup pnpm test
 ```
 
 没设 `DSM_FIXTURE` 时，`test/plugin/real-data.test.ts` 会整组跳过——它是 runner 里默认跳过的两条之一，
-另一条是下面那条 `DSM_SMOKE_WORKSPACE`（所以全绿标准是 971 条里 969 通过、2 跳过）。
+另一条是下面的 `DSM_SMOKE_WORKSPACE`。
 
 ### 版本声明自检（`test/plugin/manifest.test.mjs`）
 
@@ -67,35 +66,10 @@ DSM_SMOKE_WORKSPACE=/path/to/a/real/workspace pnpm test
 它会在这个目录上跑一次只读 `plan`，并断言计划自己算出的 `targetProjectDir` 目录**没有被创建**
 ——把「只读」从口头承诺变成可断言的事实。目标项目目录名取自计划返回值，不硬编码。
 
-### 本机安装（Windows 沙箱下的实测结论）
+### 本机安装
 
-pnpm 的 isolated 布局在本机**不可用**：它生成的 junction 目标畸形
-（`Global\C:\…`，`fs.realpathSync` 也解析不出来），于是运行时报
-
-```
-Cannot find package '@deepseek-ai/cosmokit' imported from …/cordis/lib/index.js
-```
-
-尽管 `.pnpm/…/node_modules` 下确实链接了它。`pnpm-workspace.yaml` 里写了
-`node-linker: hoisted` 想改成扁平真实目录，但**本机 pnpm 会忽略它**
-（`pnpm config get node-linker` → `undefined`，在一个只放 `.npmrc` 的干净临时目录里也一样）。
-所以这台机器上请用 npm，它天生是 hoisted 的真实目录：
-
-```sh
-npm install --no-package-lock --no-audit --no-fund --cache ./.npm-cache
-```
-
-`--no-package-lock`：本仓库的锁文件是 `pnpm-lock.yaml`，不要让 npm 另写一份。
-`--cache ./.npm-cache`：**沙箱下必需**。npm 默认把缓存与日志写到
-`%LOCALAPPDATA%\npm-cache`，那在工作区之外，会被沙箱拒绝：
-
-```
-npm error The operation was rejected by your operating system
-Log files were not written due to an error writing to the directory: C:\Users\…\npm-cache\_logs
-```
-
-把缓存重定向进工作区即可（`.npm-cache/` 已在 `.gitignore` 里）。
-Linux/CI 上 symlink 正常，用 `pnpm install` 走 `pnpm-lock.yaml` 即可。
+Node.js 版本下限与 pnpm 版本见 [package.json](../package.json)。依赖按 `pnpm-lock.yaml` 安装，
+`pnpm-workspace.yaml` 通过 `nodeLinker: hoisted` 设置依赖目录布局。
 
 ### 测试为什么带 `--test-isolation=none`
 
@@ -112,7 +86,7 @@ Linux/CI 上 symlink 正常，用 `pnpm install` 走 `pnpm-lock.yaml` 即可。
 `.gitignore` 里挡的就是这一个根）：别在自己目录下另起 `.sandbox`，否则几十个目录各留一份，谁也看不出
 谁没清干净。
 
-`pnpm run test:runner`（即 `node --test`）保留给不受此限制的环境；CI 上跑的是 `pnpm test`。
+本地和自动检查都使用 `pnpm test`。
 
 ### 工具层测试怎么拿到真实的 `dsh-tools`
 
@@ -412,9 +386,9 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/client/operations/manage/ManagePanel.tsx` | 「会话」这一页的主体：左边项目树、右边详情、上面动作行。动作行挂着归档 / 取消归档 / 重新生成名称 / 迁移 / 删除，**迁移那一路也在这个文件里**：目标目录字段、预览与应用都在它自己的确认弹窗中，没有单独的迁移页。 |
+| `src/client/operations/manage/ManagePanel.tsx` | 会话列表、项目筛选和详情选择。底部处理归档、重算标题、迁移、导出与删除。迁移弹窗负责选择目录、预览与确认。 |
 | `src/client/operations/manage/SessionTree.tsx` | 会话页可隐藏的项目列表，支持项目搜索和整组勾选。 |
-| `src/client/operations/manage/SessionInspector.tsx` | 「会话」页右栏（标题、标签、项目 / 目录 / 时间 / 大小 / id，打开完整内容、归档、勾选三枚动作；宽屏右栏 / 窄屏浮动面板是同一份 DOM）。 |
+| `src/client/operations/manage/SessionInspector.tsx` | 会话详情及开合状态，读取前两轮预览，显示会话信息和日志格式。底部提供打开完整内容、归档和勾选。 |
 | `src/client/operations/manage/manageRows.ts` | 平铺表的筛 / 排与项目行勾选状态（`sessionsInProject` / `sortSessions` / `groupPickState`，`test/client/operations/manage/manageRows.test.ts` 钉住）。 |
 | `src/client/operations/manage/sessionFilter.ts` | 背后的筛选与搜索判据。 |
 | `src/client/operations/manage/statePatch.ts` | 动作应用之后就地改清单里的那几条（不等宿主重扫整库）；全是纯函数，一条都没变时原样返回同一个 state。 |
@@ -533,8 +507,9 @@ npx @deepseek-ai/dsh@alpha plugin --profile <name> add <本目录>
 ## 改动后至少跑什么
 
 ```sh
-pnpm run check        # 类型 + 测试
-pnpm run build        # 确认产物能出来（构建不做类型检查，所以两件事都要做）
+pnpm run typecheck    # 检查宿主和浏览器两侧的类型
+ pnpm run build        # 确认产物能出来（构建不做类型检查，所以两件事都要做）
+pnpm test             # 检查源码和构建产物
 pnpm run check:package # 确认打包内容与入口自洽（依赖上一步的产物）
 pnpm run bench        # 性能基准：停顿预算 + 与基线比耗时（见 bench/README.md）
 ```

@@ -21,7 +21,7 @@
 带 scope 有两个连带约定，都写在 `package.json` 里，别漏：
 
 - `publishConfig.access = "public"`：scoped 包**默认 restricted**，而 restricted 需要付费组织。
-  工作流里另外显式写了 `--access public`，两处一致。
+  发布工作流从 `publishConfig` 读取公开访问设置。
 - `repository.url` 必须指向本仓库：来源签名要求包元数据里的仓库与工作流所在的仓库一致，
   缺了或写错会在生成证明那一步失败。
 
@@ -96,7 +96,7 @@ git switch main && git merge --ff-only origin/main
 git tag -a v0.2.0 -m "v0.2.0"
 git push origin v0.2.0          # 只推标签：Publish 工作流接手
 
-npm view @he0119/dsh-session-manager version   # 几分钟后确认线上的版本
+pnpm view @he0119/dsh-session-manager version  # 确认线上版本
 ```
 
 `0.2.0` 也可以写成 `patch` / `minor` / `major`，由你决定升幅（见下）。发布提交的信息由上面那句
@@ -132,7 +132,7 @@ GitHub 在 Release 页面建标签时，会把它落在**当刻 main 的 HEAD** 
 
 | 校验 | 挡下什么 |
 | --- | --- |
-| 标签指向的提交里 `package.json` 就是 `vX.Y.Z` | 标签打在版本提交**之后**的某个提交上 |
+| 标签版本号与目标提交中的 `package.json` 一致 | 标签版本号与文件中的版本号不同 |
 | 标签指向的提交是 `origin/main` 的祖先 | 标签打在没合进 main 的分支上 |
 | 标签指向的提交仍**等于** main 顶端 | 版本号已被后续发布取代（发出去就是往旧版本上倒灌） |
 
@@ -179,7 +179,6 @@ insert 的 `name` 必须等于 `package.json` 的包名。
 - `.github/workflows/ci.yml`：PR、推 main 时跑 `typecheck` / `build` / `check:package` / `test`
   （Node 24.22.3，与本包 `engines` 的下限一致，先构建再运行 `check:package`）。
 - `.github/workflows/publish.yml`：推 `v*` 标签时先复用一遍上面的检查，再依次做三道落点校验、
-  打包自检、发布到 npm、建 Release。发布 job 里额外跑一次 `pnpm install --frozen-lockfile`，
-  因为 `lib/` 靠 `prepublishOnly` 现场编译，而 check job 的依赖不跨 job 共享。
+  安装依赖、构建、打包自检、发布到 npm、建 Release。发布工作流共用 `npm-release` 并发组。
 - `.github/workflows/autolabeler.yml`：PR 打开 / 重开 / 更新时按标题补标签，供
   `.github/release.yml` 给 Release 日志分组（fork 的 PR 打不上标签）。
