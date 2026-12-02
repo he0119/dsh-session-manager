@@ -457,7 +457,8 @@ export const CSS = `
   border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
   cursor: pointer;
 }
-.dsm-row:last-child { border-bottom: none; }
+.dsm-row:not(.dsm-rowManage):last-child,
+.dsm-sessionRows > :last-child > .dsm-rowManage { border-bottom: none; }
 /* 「会话」页那一行：勾选框、图形标记、标题与标签、项目、字节、时间（六列，与表头逐列对齐）。 */
 .dsm-rowManage { grid-template-columns: 24px 16px 24px minmax(120px, 1.4fr) 168px 84px 120px; }
 .dsm-rowManage > .dsm-meta { text-align: right; }
@@ -643,7 +644,15 @@ export const CSS = `
   overflow: hidden;
   container: dsm-session-list / inline-size;
 }
-.dsm-manageList > .dsm-listFill { border: 0; border-radius: 0; }
+.dsm-manageList > .dsm-listFill {
+  /* 单行 20px，另有上下内边距和底线。屏幕外空白也用同一行高。 */
+  --dsm-session-row-height: 33px;
+  border: 0;
+  border-radius: 0;
+  overflow-anchor: none;
+  scroll-padding-block-start: var(--dsm-session-header-height, 0px);
+}
+.dsm-sessionRows .dsm-rowManage { box-sizing: border-box; block-size: var(--dsm-session-row-height); }
 /* 外层收窄时裁掉列表，内层保持列宽，项目名在动画中不用重新排版。 */
 .dsm-treePane {
   position: relative;
@@ -1684,6 +1693,8 @@ export const CSS = `
 /* 窄列表把项目、大小和时间放在标题下面，保留三个排序入口。 */
 @container dsm-session-list (max-width: 630px) {
   .dsm-treeToggle { max-width: 38%; }
+  /* 24px 标题、20px 会话信息、2px 行间距、12px 内边距、1px 底线。 */
+  .dsm-manageList > .dsm-listFill { --dsm-session-row-height: 59px; }
   .dsm-tableHead { display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .dsm-tableHead > span { display: none; }
   .dsm-tableHead .dsm-sort { min-height: 32px; text-align: start; }
