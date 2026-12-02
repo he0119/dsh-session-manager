@@ -59,6 +59,7 @@
     "check:package": "node scripts/check-package.mjs",
     "check": "tsc -p tsconfig.test.json && node --test --test-isolation=none \"test/**/*.test.ts\" \"test/**/*.test.mjs\"",
     "bench": "node bench/run.mjs",
+    "bench:scroll": "node bench/scroll.mjs",
     "bench:small": "node bench/run.mjs --profile small",
     "bench:full": "node bench/run.mjs --profile full",
     "bench:update": "node bench/run.mjs --update"
@@ -94,6 +95,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.0-alpha.2",
     "@deepseek-ai/dsh-client-locale": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-store": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-client-ui-primitives": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-client-ui-slots": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-storage": "0.2.3-alpha.3",
@@ -102,8 +104,13 @@
     "@deepseek-ai/schemastery": "^3.20.0-alpha.2",
     "@types/node": "^24.0.0",
     "@types/react": "~19.3",
+    "immer": "^10.2.0",
+    "playwright-core": "^1.65.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.23.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "zustand": "~4.5.7"
   },
   "dependencies": {
     "fzstd": "^0.1.1",
