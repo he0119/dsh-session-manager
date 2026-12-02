@@ -615,18 +615,21 @@ export function SessionPickTools({
  *   框一变矮，整页跟着变矮，设置弹窗外层那条滚动条就一进一出，占位滚动条的环境里整个卡片会横移 15px。
  *   主栏那一版（`.dsm-listFill`）不用这一档：它自己就是那一页的滚动视口，高度由卡片剩余空间给。
  * @param fill 列表吃掉卡片剩下的高度，自己滚（主栏「会话」页）。与 `fixed` 互斥。
+ * @param ref 需要按可见范围取行时，用它读列表框的高度与滚动位置。
  */
 export function SessionListBox({
   fixed = false,
   fill = false,
+  ref,
   children,
 }: {
   fixed?: boolean
   fill?: boolean
+  ref?: React.Ref<HTMLDivElement>
   children: React.ReactNode
 }): React.ReactElement {
   const classes = ['dsm-list', fixed ? 'dsm-listFixed' : '', fill ? 'dsm-listFill' : ''].filter(Boolean).join(' ')
-  return <div className={classes}>{children}</div>
+  return <div className={classes} ref={ref}>{children}</div>
 }
 
 /** 框里的空态。放在框**里面**，框才不会因为"没内容"而消失。 */

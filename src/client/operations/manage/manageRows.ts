@@ -145,3 +145,29 @@ export function foldSubagents<
   }
   return { roots: rows.filter((row) => !foldedIds.has(row.id)), childrenOf }
 }
+
+export interface ExpandedSessionRow<T> {
+  readonly session: T
+  readonly depth: number
+  readonly childCount: number
+  readonly expanded: boolean
+}
+
+/** 按显示顺序接上展开的子行。滑动时可以直接取任意一段，无需从头找父子位置。 */
+export function expandedSessionRows<T extends { id: string }>(
+  folded: { roots: readonly T[]; childrenOf: ReadonlyMap<string, readonly T[]> },
+  expandedIds: readonly string[],
+): ExpandedSessionRow<T>[] {
+  const rows: ExpandedSessionRow<T>[] = []
+  const expanded = new Set(expandedIds)
+  const append = (sessions: readonly T[], depth: number): void => {
+    for (const session of sessions) {
+      const children = folded.childrenOf.get(session.id)
+      const open = children !== undefined && expanded.has(session.id)
+      rows.push({ session, depth, childCount: children?.length ?? 0, expanded: open })
+      if (open) append(children, depth + 1)
+    }
+  }
+  append(folded.roots, 0)
+  return rows
+}

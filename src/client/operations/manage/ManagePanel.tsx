@@ -51,6 +51,7 @@ import {
   type MigrationResponse,
   type ProgressEvent,
   type RetitleResponse,
+  type SessionSummary,
 } from '../../api.ts'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog.tsx'
 import { ProblemsBlock } from '../../shared/ui/ProblemsBlock.tsx'
@@ -58,6 +59,7 @@ import { DirectoryField, useDirectoryFields } from '../../shared/ui/DirectoryFie
 import { ProgressBlock } from '../../shared/ui/ProgressBlock.tsx'
 import { SessionInspector } from './SessionInspector.tsx'
 import { Hint } from '../../shared/ui/Hint.tsx'
+import { SessionTable } from './SessionTable.tsx'
 import { SessionTree } from './SessionTree.tsx'
 import { TranscriptDialog } from '../transcript/TranscriptDialog.tsx'
 import { groupSessions } from '../../shared/logic/groups.ts'
@@ -73,10 +75,12 @@ import {
 import {
   defaultDir,
   exportLogBytes,
+  expandedSessionRows,
   foldSubagents,
   groupPickState,
   sessionsInProject,
   sortSessions,
+  type ExpandedSessionRow,
   type GroupPickState,
   type SessionSortKey,
 } from './manageRows.ts'
@@ -84,7 +88,6 @@ import { describeRetitle, type RetitleNotes } from '../retitle/retitleNotes.ts'
 import { dismissRun, startRun } from './runJob.ts'
 import {
   SessionListBox,
-  SessionListEmpty,
   SessionPickTools,
   SessionRow,
   SessionFilterMenu,
@@ -217,6 +220,7 @@ export function ManagePanel({
    * 能勾的集合就是"单独操作不会被拒的集合"（子智能体跟着父会话走）。
    */
   const picked = picking.picked
+  const pickedIds = React.useMemo(() => new Set(picked), [picked])
   /** 筛选条：一枚筛选标签都不勾、关键词为空 = 全都列出来（见 sessionFilter.matchesFilters）。 */
   const filter = useSessionFilter(sessions)
   /*
@@ -389,24 +393,19 @@ export function ManagePanel({
       }),
     [projectGroups, projectRowCounts, state, t],
   )
-  /** 一行属于哪个项目：组头的称呼规则（项目身份优先、没有身份用标题、再没有用路径）。 */
-  const projectNameOf = React.useCallback(
-    (session: RowSession): string => {
-      const key = session.cwd ?? ''
-      const hit = projectGroups.find((group) => group.path === key)
-      if (hit === undefined) return key === '' ? t('list.noCwdGroup') : key
-      return projectLabel(
-        { path: hit.path, title: hit.title, repo: state?.repos?.[hit.path] },
-        t,
-      ).name
-    },
-    [projectGroups, state, t],
+  /** 滚进屏幕的行直接查左栏算好的项目名称。 */
+  const projectNames = React.useMemo(
+    () => new Map(projectOptions.map(({ path, name }) => [path, name])),
+    [projectOptions],
   )
+  const projectNameOf = ({ cwd = '' }: RowSession): string =>
+    projectNames.get(cwd) ?? (cwd === '' ? t('list.noCwdGroup') : cwd)
   /** 当前列出来的那些：项目与筛选都过一遍，再按表头那一列排（两件事都是纯函数，见 manageRows.ts）。 */
   const listed = React.useMemo(
     () => sortSessions(sessionsInProject(sessions, projectPath).filter(filter.matches), sort),
     [sessions, projectPath, filter.matches, sort],
   )
+  const sessionById = React.useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions])
   /**
    * 子智能体的父会话在**别的项目**里时的那枚备注（原先写在组内缩进那一行上）。
    *
@@ -415,11 +414,11 @@ export function ManagePanel({
   const parentElsewhereOf = React.useCallback(
     (session: RowSession): { text: string; tip: string } | undefined => {
       if (session.origin !== 'subagent' || session.parentSession === undefined) return undefined
-      const parent = sessions.find((item) => item.id === session.parentSession)
+      const parent = sessionById.get(session.parentSession)
       if (parent === undefined || (parent.cwd ?? '') === (session.cwd ?? '')) return undefined
       return parentDirNote({ parentPath: parent.cwd }, t)
     },
-    [sessions, t],
+    [sessionById, t],
   )
   /**
    * 子智能体折到父会话下面：列表里只留顶层那一份，子行按需展开（见 `foldSubagents`）。
@@ -428,8 +427,7 @@ export function ManagePanel({
    * 走的东西，不该撑大总数）。
    */
   const folded = React.useMemo(() => foldSubagents(listed), [listed])
-  /** 这一页手里的行类型（筛、排、折都从 `listed` 的元素类型来，不另写一份）。 */
-  type SessionRowItem = (typeof listed)[number]
+  const tableRows = React.useMemo(() => expandedSessionRows(folded, expandedIds), [folded, expandedIds])
   /**
    * 会话库里顶层会话的条数（子智能体折在父会话下面，不进去）：`显示 X / Y` 的那个 Y，也是左栏
    * 「全部项目」右端那个数。与某一行的计数同一套判据——两处数出来的必须一样。
@@ -444,45 +442,35 @@ export function ManagePanel({
   const pickable = picking.selectableOf(folded.roots)
   const listedIds = React.useMemo(() => new Set(listed.map((session) => session.id)), [listed])
   const pickedListed = picked.filter((id) => listedIds.has(id)).length
-  /**
-   * 把顶层行画出来，展开的那几条下面接上它们的子智能体（再往下递归：子智能体也可能有自己的子）。
-   *
-   * @param rows 这一层要画的行。
-   * @param depth 缩进级数：0 是顶层，子行 +1（样式按级数给左边距）。
-   */
-  const renderRows = (rows: readonly SessionRowItem[], depth: number): React.ReactNode[] =>
-    rows.flatMap((session) => {
-      const children = folded.childrenOf.get(session.id) ?? []
-      const open = children.length > 0 && expandedIds.includes(session.id)
-      const rendered: React.ReactNode[] = [
-        <SessionRow
-          key={session.id}
-          session={session}
-          variant="manage"
-          checked={picked.includes(session.id)}
-          onToggle={() => picking.toggle(session)}
-          owner={projectNameOf(session)}
-          note={parentElsewhereOf(session)}
-          locked={picking.lockOf(session)}
-          depth={depth}
-          {...(children.length === 0
-            ? {}
-            : {
-                disclosure: {
-                  expanded: open,
-                  count: children.length,
-                  label: t(open ? 'list.collapseSubagents' : 'list.expandSubagents', { count: children.length }),
-                  onToggle: () => toggleExpanded(session.id),
-                },
-              })}
-          onOpenDetail={() => setDetail({ id: session.id })}
-          opened={detail.id === session.id}
-          t={t}
-        />,
-      ]
-      if (open) rendered.push(...renderRows(children, depth + 1))
-      return rendered
-    })
+  const renderRow = ({ session, depth, childCount, expanded }: ExpandedSessionRow<SessionSummary>): React.ReactElement => (
+    <SessionRow
+      session={session}
+      variant="manage"
+      checked={pickedIds.has(session.id)}
+      onToggle={() => picking.toggle(session)}
+      owner={projectNameOf(session)}
+      note={parentElsewhereOf(session)}
+      locked={picking.lockOf(session)}
+      depth={depth}
+      {...(childCount === 0
+        ? {}
+        : {
+            disclosure: {
+              expanded,
+              count: childCount,
+              label: t(expanded ? 'list.collapseSubagents' : 'list.expandSubagents', { count: childCount }),
+              onToggle: () => toggleExpanded(session.id),
+            },
+          })}
+      onOpenDetail={() => setDetail({ id: session.id })}
+      opened={detail.id === session.id}
+      t={t}
+    />
+  )
+  const emptyListText = state === null ? t('loading')
+    : sessions.length === 0 ? t('list.empty')
+    : listed.length === 0 ? t('list.noMatch')
+    : undefined
   /**
    * 项目树上某个项目的勾选状态：只看"筛出来的、而且能单独勾的"那些，与卡头「全选」同一个作用面。
    *
@@ -503,12 +491,12 @@ export function ManagePanel({
    * 右栏那一条：按 id 从**整库**里取，不按 `listed` 取——换了项目或筛选之后，右栏不该自己关掉；
    * 会话被删掉时它自然变成 `null`，右栏回到提示。
    */
-  const inspected = detail.id === null ? null : sessions.find((session) => session.id === detail.id) ?? null
+  const inspected = detail.id === null ? null : sessionById.get(detail.id) ?? null
   const inspectedProject = inspected === null ? '' : projectNameOf(inspected)
   const inspectedParent =
     inspected?.parentSession === undefined
       ? undefined
-      : sessions.find((session) => session.id === inspected.parentSession)
+      : sessionById.get(inspected.parentSession)
   const inspectedParentTitle = inspectedParent === undefined ? undefined : sessionLabel(inspectedParent).text
   const inspectedLock = inspected === null ? undefined : picking.lockOf(inspected)
   /** 表头点一下：换列时给这一列一个顺手的默认方向，同一列再点就翻方向。 */
@@ -1112,43 +1100,31 @@ export function ManagePanel({
 
               排序只在界面上排，不写入磁盘：同一份清单换一种看法，不该留下副作用。
             */}
-            <SessionListBox fill>
-              <div className="dsm-tableHead">
-                <span />
-                <span />
-                {/* 折叠标记那一列：表头这里空着，但它必须在，否则标题那一格会与行错位。 */}
-                <span />
-                <Hint text={t('list.sort.tip')} side="top">
-                  <button type="button" className="dsm-sort" onClick={() => toggleSort('title')}>
-                    {t('list.sort.title')}
-                    {sortArrow('title')}
-                  </button>
-                </Hint>
-                <span className="dsm-sortStatic">{t('list.project.column')}</span>
-                <Hint text={t('list.sort.tip')} side="top">
-                  <button type="button" className="dsm-sort dsm-sortNum" onClick={() => toggleSort('size')}>
-                    {t('list.sort.size')}
-                    {sortArrow('size')}
-                  </button>
-                </Hint>
-                <Hint text={t('list.sort.tip')} side="top">
-                  <button type="button" className="dsm-sort dsm-sortNum" onClick={() => toggleSort('time')}>
-                    {t('list.sort.time')}
-                    {sortArrow('time')}
-                  </button>
-                </Hint>
-              </div>
-              {state === null ? (
-                // 清单还在读：这一格说"读取中…"而不是"这个会话库里还没有会话"——后者是个结论。
-                <SessionListEmpty text={t('loading')} />
-              ) : sessions.length === 0 ? (
-                <SessionListEmpty text={t('list.empty')} />
-              ) : listed.length === 0 ? (
-                <SessionListEmpty text={t('list.noMatch')} />
-              ) : (
-                renderRows(folded.roots, 0)
-              )}
-            </SessionListBox>
+            <SessionTable rows={tableRows} renderRow={renderRow} emptyText={emptyListText}>
+              <span />
+              <span />
+              {/* 给行上的折叠标记留一格，标题列才能对齐。 */}
+              <span />
+              <Hint text={t('list.sort.tip')} side="top">
+                <button type="button" className="dsm-sort" onClick={() => toggleSort('title')}>
+                  {t('list.sort.title')}
+                  {sortArrow('title')}
+                </button>
+              </Hint>
+              <span className="dsm-sortStatic">{t('list.project.column')}</span>
+              <Hint text={t('list.sort.tip')} side="top">
+                <button type="button" className="dsm-sort dsm-sortNum" onClick={() => toggleSort('size')}>
+                  {t('list.sort.size')}
+                  {sortArrow('size')}
+                </button>
+              </Hint>
+              <Hint text={t('list.sort.tip')} side="top">
+                <button type="button" className="dsm-sort dsm-sortNum" onClick={() => toggleSort('time')}>
+                  {t('list.sort.time')}
+                  {sortArrow('time')}
+                </button>
+              </Hint>
+            </SessionTable>
 
             <div className="dsm-controls dsm-bulkActions" hidden={picked.length === 0}>
               <strong>{t('list.selected', { count: picked.length })}</strong>

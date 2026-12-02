@@ -321,6 +321,8 @@
 - [项目列表可手动显示或隐藏](../.agents/notes/implemented/feature/2026-12-01-toggle-project-sidebar.md)：
   显示开关保留当前项目筛选。
 - [手机上的项目侧栏与会话列表](../.agents/notes/implemented/bug-fix/2026-12-01-mobile-session-layout.md)。
+- [会话列表随滚动创建行](../.agents/notes/implemented/bug-fix/2026-12-02-window-the-session-list.md)：
+  根据可见高度取行，保留键盘焦点及相邻行。
 - [去掉页签：四件事各是一处入口 + 一个宽弹窗](../.agents/notes/implemented/architecture/2026-11-12-no-page-tabs.md)：
   导出在列表底部操作栏，导入、恢复与同步各从页头打开。界面规格见 [design.md](design.md)。
 - [会话详情优先显示标题与预览](../.agents/notes/implemented/feature/2026-12-01-simplify-session-detail.md)。

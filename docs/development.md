@@ -388,8 +388,10 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | --- | --- |
 | `src/client/operations/manage/ManagePanel.tsx` | 会话列表、项目筛选和详情选择。底部处理归档、重算标题、迁移、导出与删除。迁移弹窗负责选择目录、预览与确认。 |
 | `src/client/operations/manage/SessionTree.tsx` | 会话页可隐藏的项目列表，支持项目搜索和整组勾选。 |
+| `src/client/operations/manage/SessionTable.tsx` | 会话表头、可见行与滚动空白，保留当前键盘焦点。 |
 | `src/client/operations/manage/SessionInspector.tsx` | 会话详情及开合状态，读取前两轮预览，显示会话信息和日志格式。底部提供打开完整内容、归档和勾选。 |
-| `src/client/operations/manage/manageRows.ts` | 平铺表的筛 / 排与项目行勾选状态（`sessionsInProject` / `sortSessions` / `groupPickState`，`test/client/operations/manage/manageRows.test.ts` 钉住）。 |
+| `src/client/operations/manage/manageRows.ts` | 按项目筛选会话、排序、计算项目勾选状态和展开后的行顺序。 |
+| `src/client/operations/manage/sessionWindow.ts` | 按滚动位置和行高算要创建的行号。 |
 | `src/client/operations/manage/sessionFilter.ts` | 背后的筛选与搜索判据。 |
 | `src/client/operations/manage/statePatch.ts` | 动作应用之后就地改清单里的那几条（不等宿主重扫整库）；全是纯函数，一条都没变时原样返回同一个 state。 |
 | `src/client/operations/manage/runJob.ts` | 六个写入磁盘动作（删除 / 迁移 / 导入 / 回滚 / 整理远端 / 重算名称）共用的那一趟执行——模块级单槽状态：起跑时打开状态窗、进度一条条进来、可以「转到后台」（窗口关掉、活儿照跑）、跑完把结论挂到同一个槽里等用户按「完成」收走，一次只放一趟（第二趟被拒），`test/client/operations/manage/run-job.test.ts` 钉住。 |

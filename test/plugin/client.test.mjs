@@ -179,6 +179,7 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
     useRef: (value) => ({ current: value }),
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
+    memo: (type) => ({ type }),
     Fragment: Symbol('Fragment'),
   }
 }
@@ -2110,6 +2111,28 @@ test('客户端产物：全选与取消全选在列表工具栏并排出现', { 
     [true, false],
     '勾中的那条是勾上的（勾选集是这一页唯一的判据）',
   )
+})
+
+test('客户端产物：长列表只创建首屏附近的行，全选仍包含整份筛选结果', { skip }, (t) => {
+  const sessions = Array.from({ length: 1200 }, (_, index) => ({
+    id: `s-${index}`, cwd: '/home/u/dev/alpha', createdAt: 1200 - index,
+    dir: '/home/u/dev/alpha', bytes: 1, files: [], title: `会话 ${index + 1}`,
+  }))
+  const state = { sessionsRoot: '/home/u/.dsh/sessions', problems: [], sessions, workspaces: [] }
+  const { registrations, recorded, sets } = mount({ state, panel: 'manage' })
+  const { component, registration } = registrations[0]
+  strings(component(registration.inject()))
+  const rows = recorded.filter((node) => String(node.props?.className).includes('dsm-rowManage'))
+  assert.ok(rows.length > 1 && rows.length < 60, `首屏只应创建少量行，实际创建了 ${rows.length} 行`)
+  t.diagnostic(`${sessions.length} 条样例会话，初次创建 ${rows.length} 个行组件`)
+  const listItems = recorded.filter((node) => node.props?.role === 'listitem')
+  assert.equal(listItems[0]?.props?.['aria-posinset'], 1)
+  assert.equal(listItems.at(-1)?.props?.['aria-posinset'], sessions.length)
+  assert.ok(listItems.every((node) => node.props['aria-setsize'] === sessions.length))
+  const selectAll = recorded.find((node) => node.type === 'button' && strings(node).includes('list.selectAll'))
+  assert.equal(selectAll?.props?.disabled, false)
+  selectAll.props.onClick()
+  assert.deepEqual(Array.from(sets.at(-1)?.value ?? []), sessions.map(({ id }) => id))
 })
 
 test('客户端产物：「会话」页在宿主没有归档能力时禁用入口并说明原因', { skip }, () => {
