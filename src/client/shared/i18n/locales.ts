@@ -787,6 +787,8 @@ export const zh = {
 
   'error.failed': '操作失败：{reason}',
   'error.dismiss': '知道了',
+  'feedback.result': '操作结果',
+  'feedback.error': '操作失败',
 } as const
 
 /** 本命名空间的键集（中文那份就是真源）。 */
@@ -1521,4 +1523,6 @@ export const en: LocaleDictOf<typeof NS> = {
 
   'error.failed': 'Failed: {reason}',
   'error.dismiss': 'Dismiss',
+  'feedback.result': 'Operation result',
+  'feedback.error': 'Operation failed',
 }

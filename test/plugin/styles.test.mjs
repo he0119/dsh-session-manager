@@ -188,16 +188,6 @@ test('标签不许折行：它是小块，不是一句话', () => {
   assert.match(body, /white-space:\s*nowrap/, '窄列里标签会竖成两行（「跳/过」），必须 nowrap')
 })
 
-test('横幅里那枚按钮不参与收缩：句子长的时候不该把它挤成两行', () => {
-  // 为什么钉它：横幅是"一句话 + spacer + 按钮"的一行横向 flex，句子长、剩余宽度不够时，中文可以在
-  // 任意两个字之间断行，按钮的 min-content 就退成一个字宽——「知道了」被挤成竖着的两行（真实 dev GUI
-  // 里量到 40px 宽、两行高）。句子本来就该折行，按钮不该；给这一枚 `flex: none` 把宽度留给句子。
-  //
-  // 反事实：去掉 `flex: none`（或者换成 `flex: 1`），窄横幅里按钮立刻变回两行。
-  const body = ruleBody('.dsm-banner > button')
-  assert.notEqual(body, null, '找不到 .dsm-banner > button 规则')
-  assert.match(body, /flex:\s*none/, '横幅里的按钮必须不收缩，否则中文会被挤成竖排')
-})
 
 test('进度块的四行由容器 gap 定节奏，不靠 <p> 的默认外边距', () => {
   // 为什么钉它：<p> 自带 1em 上下外边距，混在纵向 flex 里时"计数 / 条 / 条目 / 说明"之间的间距会

@@ -55,6 +55,7 @@ import { foldSubagents } from '../operations/manage/manageRows.ts'
 import { ImportPanel } from '../operations/transfer/ImportPanel.tsx'
 import { useFileDrop } from '../shared/hooks/useFileDrop.ts'
 import { useSessionPicking } from '../shared/ui/sessionList.tsx'
+import { FeedbackDialog } from '../shared/ui/FeedbackDialog.tsx'
 import { WorkDialog } from '../shared/ui/WorkDialog.tsx'
 import { headerRefreshLabel } from './refreshLabel.ts'
 
@@ -352,6 +353,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
    * state，自然不再盖回去；新快照到达时引用变了，照旧覆盖。
    */
   const lastSnapshotState = React.useRef<StateResponse | null>(null)
+  const lastSnapshotError = React.useRef<string | null>(null)
 
   // 快照一变就重画；新清单应用之后收掉"刷新中"。
   React.useEffect(() => {
@@ -362,8 +364,11 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
       }
       setMeta(snapshot.meta ?? undefined)
       setLoadProgress(snapshot.scan ?? undefined)
-      setError(snapshot.error)
-      if (snapshot.state !== null) setBusy(false)
+      if (snapshot.error !== lastSnapshotError.current) {
+        lastSnapshotError.current = snapshot.error
+        setError(snapshot.error)
+      }
+      if (snapshot.state !== null || snapshot.error !== null) setBusy(false)
     }
     const unsubscribe = panelEvents.subscribe(read)
     // 先把当下那一份摊进来：这一页可能是"上次进来读过、这次重新挂着"的情形，那时快照里已经有清单。
@@ -560,31 +565,6 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
       */}
       {loadProgress !== undefined && <ProgressBlock t={t} progress={loadProgress} />}
 
-      {/*
-        后台同步：跑着的时候是进度条（关掉窗口、开别的弹窗都还在），跑完留一行结论直到用户关掉它。
-        摆在列表**上面**是因为它不属于任何一面——与「读库的进度」同一个位置、同一条理由。
-      */}
-      {notice !== undefined && (
-        <p className="dsm-banner dsm-ok">
-          <span>{notice}</span>
-          <span className="dsm-spacer" />
-          <Button variant="outline" size="sm" onClick={() => setNotice(undefined)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
-
-      {error !== null && (
-        <p className="dsm-banner dsm-error">
-          {/* 宿主报的是原话（扫库失败、连不上）：界面只负责把它套进「刚才那件事没成：…」那一句。 */}
-          <span>{t('error.failed', { reason: error })}</span>
-          <span className="dsm-spacer" />
-          {/* 关掉一条横幅：本页不用官方缺省的 ghost（那条标准见「动作行里的动作带边框」那篇笔记）。 */}
-          <Button variant="outline" size="sm" onClick={() => setError(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
 
       {/*
         列表就是这一页：它不再是"四个里选一个"的默认项，而是唯一常驻的那一面。所以这一层不再有
@@ -601,6 +581,20 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
         project={project}
         setProject={setProject}
         focusId={focusId}
+        feedbackBlocked={surface !== 'none'}
+        pageFeedback={error !== null || notice !== undefined ? (
+          <FeedbackDialog
+            t={t}
+            title={t(error === null ? 'feedback.result' : 'feedback.error')}
+            onClose={() => {
+              setError(null)
+              setNotice(undefined)
+            }}
+          >
+            {error !== null && <p className="dsm-error">{error}</p>}
+            {notice !== undefined && <p>{notice}</p>}
+          </FeedbackDialog>
+        ) : null}
         openBackup={(dir) => {
           setBackupFocus(dir)
           setSurface('backup')
@@ -623,7 +617,7 @@ export function ManagerPanel({ t, directory }: ManagerPanelProps): React.ReactEl
           initialFile={droppedFile}
           onClose={close}
           onDone={(text) => {
-            // 成功就关掉它：写入的条数与字节正是页面顶部那条提示该报的，列表也已经重读过了。
+            // 列表已重读，关掉导入表单后再显示结果。
             close()
             setNotice(text)
           }}

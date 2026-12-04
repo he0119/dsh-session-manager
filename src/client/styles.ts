@@ -1116,22 +1116,6 @@ export const CSS = `
 .dsm-planFacts { font-variant-numeric: tabular-nums; }
 /* 脚注清单与上面那行数字同一档（12/18）：它们都是"表里没有、但会被碰到"的交代，不该比数字更响。 */
 .dsm-planNotes { font-size: 12px; line-height: 18px; }
-.dsm-banner {
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  padding: 6px 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/*
- * 横幅里那枚按钮不参与收缩。
- *
- * 横幅是一行横向 flex（"一句话 + spacer + 按钮"），句子长的时候剩余宽度不够：中文可以在任意两个字之间
- * 断行，按钮的 min-content 就退成**一个字**宽，于是「知道了」被挤成竖着的两行（真实 dev GUI 里量到
- * 按钮 40px 宽、两行高）。让这一枚不收缩、把宽度留给句子换行——句子本来就该折行，按钮不该。
- */
-.dsm-banner > button { flex: none; }
 .dsm-fields { display: flex; flex-direction: column; gap: 8px; }
 .dsm-field { display: flex; flex-direction: column; gap: 4px; }
 .dsm-fieldLabel { color: var(--dsw-alias-label-secondary, #646a73); }
@@ -1287,7 +1271,6 @@ export const CSS = `
 .dsm-diffSection { display: flex; flex-direction: column; gap: 12px; }
 .dsm-diffTails { gap: 20px; }
 .dsm-diffHead { display: flex; flex-direction: column; gap: 6px; }
-.dsm-diffLive { margin: 0; padding: 8px 12px; }
 
 /* 尾注与正文分开：底下那句"只读"不是尾巴块的一部分。 */
 .dsm-diffNote { border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08)); padding-top: 12px; }
@@ -1373,24 +1356,6 @@ export const CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .dsm-progressFill { transition: none; }
-}
-/*
- * 进度横幅：后台同步与「立即推送一次」那一轮都落在页面横幅里（见 ManagerPanel.tsx / SyncPanel.tsx）。
- *
- * .dsm-banner 自己是一行横向 flex（为"一句话 + spacer + 关闭"那种形状写的），而这里装的是竖着排的
- * 状态卡：标题那行（状态点 + 这是哪一趟）/ 进度块 / 一句说明（见 ProgressBlock.tsx）——不换方向的话
- * 那几行会横着挤成一排。
- *
- * 几何照卡片那一档（内边距 12px 14px、块间 8px、描边走 settings-card-stroke）：它现在装的是三四行
- * 读数，用"一句话横幅"的 6px 10px 会挤得像一条夹缝，描边用 currentColor（原来那条）则跟着文字色
- * 变，深色主题里是一圈发灰的粗框。
- */
-.dsm-progressBanner {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 12px 14px;
-  border-color: var(--dsw-alias-settings-card-stroke, rgba(0, 0, 0, 0.16));
 }
 /* 标题那行：官方 StateDot 的 ongoing 转圈（14px）+ 一句话。点与字都靠中线，转圈时行高不跟着跳。 */
 .dsm-progressHead { display: flex; align-items: center; gap: 8px; min-width: 0; }

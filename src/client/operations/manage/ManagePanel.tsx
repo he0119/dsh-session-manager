@@ -54,6 +54,7 @@ import {
   type SessionSummary,
 } from '../../api.ts'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog.tsx'
+import { FeedbackDialog } from '../../shared/ui/FeedbackDialog.tsx'
 import { ProblemsBlock } from '../../shared/ui/ProblemsBlock.tsx'
 import { DirectoryField, useDirectoryFields } from '../../shared/ui/DirectoryField.tsx'
 import { ProgressBlock } from '../../shared/ui/ProgressBlock.tsx'
@@ -85,7 +86,7 @@ import {
   type SessionSortKey,
 } from './manageRows.ts'
 import { describeRetitle, type RetitleNotes } from '../retitle/retitleNotes.ts'
-import { dismissRun, startRun } from './runJob.ts'
+import { dismissRun, getRun, startRun, subscribeRun } from './runJob.ts'
 import {
   SessionListBox,
   SessionPickTools,
@@ -132,7 +133,13 @@ export function ManagePanel({
    * 而搜索框本来就按"名称或 ID"匹配（见 `list.filter.search`）。
    */
   focusId,
-}: PanelShare & { focusId?: string | undefined }): React.ReactElement {
+  feedbackBlocked = false,
+  pageFeedback,
+}: PanelShare & {
+  focusId?: string | undefined
+  feedbackBlocked?: boolean
+  pageFeedback?: React.ReactNode
+}): React.ReactElement {
   const [showDockedProjects, setShowDockedProjects] = React.useState(true)
   const [showOverlayProjects, setShowOverlayProjects] = React.useState(false)
   const [narrowWorkbench, setNarrowWorkbench] = React.useState(false)
@@ -806,7 +813,6 @@ export function ManagePanel({
         onChange: (done) => {
           if (!done.ok) return
           const response = done.result as RetitleResponse
-          setFailed(response.failed)
           if (response.failed.length === 0) picking.clear()
           // 列表上的标题是这次动作改的：先按结果改这几行，整库快照随后在后台取回来（`/state` 每次重折标题）。
           patch?.((current) => patchTitles(current, response.retitled))
@@ -980,37 +986,29 @@ export function ManagePanel({
   const treeToggleHint = collapsedProject === null ? treeToggleLabel : `${treeToggleLabel} · ${collapsedProject}`
   const treeToggleText = collapsedProject ?? (narrowWorkbench ? t('list.tree.label') : null)
 
+  const runDialogOpen = React.useSyncExternalStore(subscribeRun, () => getRun()?.dialog === true)
+  const canShowFeedback = !feedbackBlocked && !runDialogOpen && pending === null &&
+    migratePending === null && exportSelection === undefined && inspecting === null
+  const hasListFeedback = error !== null || notice !== null || failed.length > 0
+
   return (
     <>
-      {error !== null && (
-        <p className="dsm-banner dsm-error">
-          <span>{error}</span>
-          <span className="dsm-spacer" />
-          {/* 关掉一条横幅：本页不用官方缺省的 ghost（那条标准见「动作行里的动作带边框」那篇笔记）。 */}
-          <Button variant="outline" size="sm" onClick={() => setError(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
+      {canShowFeedback && !hasListFeedback && pageFeedback}
+      {canShowFeedback && hasListFeedback && (
+        <FeedbackDialog
+          t={t}
+          title={t(error === null ? 'feedback.result' : 'feedback.error')}
+          onClose={() => {
+            setError(null)
+            notify(null)
+            setFailed([])
+          }}
+        >
+          {error !== null && <p className="dsm-error">{error}</p>}
+          {notice !== null && <p>{notice}</p>}
+          <ProblemsBlock t={t} problems={failed.map((item) => `${item.id}：${item.error}`)} />
+        </FeedbackDialog>
       )}
-      {notice !== null && (
-        <p className="dsm-banner dsm-ok">
-          <span>{notice}</span>
-          <span className="dsm-spacer" />
-          <Button variant="outline" size="sm" onClick={() => notify(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
-      {failed.length > 0 && (
-        <p className="dsm-banner dsm-warn">
-          <span>{t('manage.archive.failed', { count: failed.length })}</span>
-        </p>
-      )}
-      {failed.map((item) => (
-        <p key={item.id} className="dsm-warn">
-          {item.id}：{item.error}
-        </p>
-      ))}
 
       <div className="dsm-workbench" ref={workbenchRef} data-project-overlay={narrowWorkbench}>
         {projectOverlayOpen && <div className="dsm-projectScrim" aria-hidden="true" onClick={closeProjectOverlay} />}
@@ -1371,8 +1369,12 @@ export function ManagePanel({
           error={migratePending.error}
           disabled={!planned || waitingForTarget}
           onConfirm={applyMigration}
-          onCancel={() => setMigratePending(null)}
+          onCancel={() => {
+            setMigratePending(null)
+            setError(null)
+          }}
         >
+          {error !== null && <p className="dsm-error" role="alert">{error}</p>}
           {(
             <>
               {/*

@@ -1136,44 +1136,13 @@ export function SyncPanel({
           )
         }
       >
-      {error !== null && (
-        <p className="dsm-banner dsm-error">
-          <span>{error}</span>
-          <span className="dsm-spacer" />
-          <Button variant="outline" size="sm" onClick={() => setError(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
-      {notice !== null && (
-        <p className="dsm-banner dsm-ok">
-          <span>{notice}</span>
-          <span className="dsm-spacer" />
-          <Button variant="outline" size="sm" onClick={() => setNotice(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
+      {error !== null && <p className="dsm-error" role="alert">{error}</p>}
+      {notice !== null && <p className="dsm-ok" role="status">{notice}</p>}
+      {restartWarn && stage !== 'done' && <p className="dsm-warn">{t('effect.restart')}</p>}
+      <ProblemsBlock t={t} problems={failures} />
 
-      {restartWarn && stage !== 'done' && (
-        // 不定 dismiss：它不是这次操作的错，而是"这次应用还没被宿主承认"这个事实，下一次同步开始
-        // （`sync` 换成新的计划）时它自己就没了。
-        <p className="dsm-banner dsm-warn">{t('effect.restart')}</p>
-      )}
-
-      {failures.map((problem) => (
-        <p key={problem} className="dsm-banner dsm-warn">
-          {problem}
-        </p>
-      ))}
-
-      {/*
-       * 「立即推送一次」那一条路上的进度：它走的是同一个 `ProgressBlock`（同一套事件），只是摆在页面
-       * 横幅的位置而不是弹窗正文里。摆在这一块的是"这一轮在做什么"，与上面那几条"上一次的结论"
-       * 分开——它们说的是两件事。
-       */}
       {autoPushing && (
-        <div className="dsm-banner dsm-progressBanner">
+        <div className="dsm-planBody">
           {/* 与「后台同步」那张同一个头：状态点 + 这是哪一趟（自动推送）。 */}
           <div className="dsm-progressHead">
             <StateDot state="ongoing" />
