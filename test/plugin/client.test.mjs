@@ -77,7 +77,7 @@ const REUSED_COMMON = ['cancel', 'close', 'loading', 'save']
  * 与 null 不能混，所以单开一个种子而不是挤进 `nulls`）。它是渲染顺序里**第一个** `useState(undefined)`
  * 的状态（外壳的钩子先于任何分页跑；设置表单里那几个 undefined 状态都在后面）。
  */
-function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arrays = [], strings = [], nulls = [], meta = undefined, sets = [], projectList = undefined) {
+function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arrays = [], strings = [], nulls = [], meta = undefined, sets = [], projectList = undefined, renderList = false) {
   let seededPanel = false
   // useState 的调用序号（同一次渲染里的先后）：`sets` 记下"第几个状态位被 set 成了什么"，
   // 于是用例能核"这个位先收到进度、后来又清回 null"这种成对的事。
@@ -112,7 +112,7 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
        * 东西，所以列表停在"元素已造、内容不展开"上：它在 `recorded` 里仍然看得见（`ManagePanel`
        * 那一条），只是不参与数数。列表自己的表现由 `panel: 'manage'` 那批用例覆盖。
        */
-      if (panel !== undefined && panel !== 'manage' && typeNameOf(type) === 'ManagePanel') {
+      if (!renderList && panel !== undefined && panel !== 'manage' && typeNameOf(type) === 'ManagePanel') {
         return null
       }
       return element
@@ -175,6 +175,7 @@ function fakeReact(recorded = [], firstNull = undefined, panel = undefined, arra
     },
     useEffect: () => {},
     useLayoutEffect: () => {},
+    useSyncExternalStore: (_subscribe, read) => read(),
     useId: () => 'test-filter-id',
     useRef: (value) => ({ current: value }),
     useCallback: (fn) => fn,
@@ -470,7 +471,7 @@ function fakeDocument(nodes) {
 }
 
 /** 按模块加载器的契约执行产物，返回工厂与其 id。 */
-function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch, projectList } = {}) {
+function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch, projectList, renderList } = {}) {
   let entry = null
   const nodes = []
   const sandbox = {
@@ -490,7 +491,7 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch, pro
   assert.ok(entry !== null, '产物必须以 window.__ModuleLoader__.load({ id, factory }) 报名')
   const recorded = []
   const sets = []
-  const react = fakeReact(recorded, firstNull, panel, arrays, strings, nulls, meta, sets, projectList)
+  const react = fakeReact(recorded, firstNull, panel, arrays, strings, nulls, meta, sets, projectList, renderList)
   const mod = entry.factory((specifier) => {
     if (specifier === 'react') return react
     if (specifier === 'react/jsx-runtime') {
@@ -677,8 +678,8 @@ test('客户端产物：导出面符合客户端插件契约', { skip }, () => {
 })
 
 /** 跑一次 apply，收下所有注册面（后面几个用例共用）。 */
-function mount({ translate, state, meta, panel, arrays, strings, nulls, configForms, credentials, pluginNavigation, fetch, projectList } = {}) {
-  const { mod, nodes, recorded, sets } = loadBundle({ firstNull: state, panel, arrays, strings, nulls, meta, fetch, projectList })
+function mount({ translate, state, meta, panel, arrays, strings, nulls, configForms, credentials, pluginNavigation, fetch, projectList, renderList } = {}) {
+  const { mod, nodes, recorded, sets } = loadBundle({ firstNull: state, panel, arrays, strings, nulls, meta, fetch, projectList, renderList })
   const registrations = []
   const dictionaries = []
   const effects = []
@@ -3078,7 +3079,7 @@ test('客户端产物：悬浮提示一律走官方 Tooltip，不再出现原生
    * 所以提示统一走 `Hint`（官方 `Tooltip`）。剩下还能写 `title` 的只有**组件的标题属性**——弹窗的
    * 标题、说明页的分节标题、计划表的分节头——它们不是悬浮提示，别混进来。
    */
-  const allowed = ['Modal', 'WorkDialog', 'HelpSection', 'PlanSectionHead', 'ConfirmDialog']
+  const allowed = ['Modal', 'WorkDialog', 'HelpSection', 'PlanSectionHead', 'ConfirmDialog', 'FeedbackDialog']
   const offenders = []
   for (const { name, source } of clientSourceFiles()) {
     if (!name.endsWith('.tsx')) continue
@@ -4756,13 +4757,13 @@ test('客户端产物：回滚弹窗先摆动作清单再确认（清单就是�
     sessions: [],
     workspaces: [],
   }
-  // null 顺序：外壳的 error / 备份页的 error / notice / busy / **dialog**（备份清单由第一个数组种）。
+  // null 顺序：外壳的 error / 备份页的 error / busy / **dialog**（备份清单由第一个数组种）。
   const item = mount({
     state,
     panel: 'backup',
     arrays: [[backup]],
     nulls: [
-      null, null, null, null,
+      null, null, null,
       {
         backup,
         plan: {
@@ -4847,7 +4848,7 @@ test('客户端产物：备份清单认三种来源——迁移/删除/覆盖前
     panel: 'backup',
     arrays: [[], backups],
     nulls: [
-      null, null, null, null,
+      null, null, null,
       {
         backup: backups[2],
         plan: {
@@ -4887,7 +4888,7 @@ test('客户端产物：备份清单认三种来源——迁移/删除/覆盖前
 //   - 结论单独一条 warn 横幅，不跟绿色横幅同层；
 //   - 真要重启时，预览弹窗里就提前说（判据由宿主随响应给，见 test/plugin/web.test.ts 与 src/web.ts）。
 
-test('客户端产物：需要重启的结论单独一条 warn 横幅，预览弹窗里提前说，不需要重启时一句都不摆', { skip }, () => {
+test('客户端产物：需要重启的结论在弹窗正文中单独显示，预览弹窗里提前说，不需要重启时一句都不摆', { skip }, () => {
   const state = {
     sessionsRoot: '/home/u/.dsh/sessions',
     registryPath: '/home/u/.dsh/registry.json',
@@ -4964,18 +4965,10 @@ test('客户端产物：需要重启的结论单独一条 warn 横幅，预览�
   const calm = render(planned('immediate'), 'plan')
   assert.equal(calm.text.includes('effect.plannedRestart'), false, '不需要重启时不提前警告')
 
-  // ② 应用：需要重启时结论单独一条 warn 横幅。
+  // ② 应用：需要重启时，在弹窗正文里单独显示警告。
   const warnedLanded = render(landed('restart-required'))
-  const banner = warnedLanded.mounted.recorded.find(
-    (node) => String(node.props?.className) === 'dsm-banner dsm-warn',
-  )
-  assert.ok(banner !== undefined, '需要重启时有一条独立横幅')
-  assert.deepEqual(banner.props.children, 'effect.restart', '横幅里就是那句短话')
-  assert.equal(
-    String(banner.props.className).includes('dsm-ok'),
-    false,
-    '它不许跟「已拉取 N 条…」那条绿色横幅同层：同一块绿底上分不出哪句是坏消息',
-  )
+  const warning = nodeOf(warnedLanded.mounted, 'effect.restart')
+  assert.equal(warning?.props.className, 'dsm-warn')
 
   // 宿主自己接住时没有横幅：这一次改动已经生效，没有坏消息可说。
   const calmLanded = render(landed('immediate'))
@@ -5845,6 +5838,19 @@ test('客户端产物：备份那一面也不在弹窗里套卡片（与同步�
     ),
     '「刷新」这枚工具还在',
   )
+})
+
+test('会话库读取失败在弹窗中显示，已有操作窗口时先等它关掉', { skip }, () => {
+  const state = { sessionsRoot: "/sessions", registryPath: "/registry", problems: [], sessions: [], workspaces: [] }
+  const cause = '无法读取会话目录'
+  for (const panel of ['manage', 'backup']) {
+    const mounted = mount({ state, panel, nulls: [cause], renderList: true })
+    const page = mounted.registrations[0]
+    const text = strings(page.component(page.registration.inject()))
+    const dialogs = dialogsOf(mounted.recorded)
+    assert.deepEqual(dialogs.map((dialog) => dialog.props['aria-label']), [panel === 'manage' ? 'feedback.error' : 'backup.title'])
+    assert.equal(text.includes(cause), panel === 'manage')
+  }
 })
 
 test('组件源码：同步的进度在状态栏那一格里说，列表上方不再摆横幅', () => {

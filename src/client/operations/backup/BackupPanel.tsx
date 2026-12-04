@@ -62,7 +62,6 @@ export function BackupPanel({
   const [backups, setBackups] = React.useState<BackupSummary[]>([])
   const [backupRoot, setBackupRoot] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
-  const [notice, setNotice] = React.useState<string | null>(null)
   /** 正在算回滚动作 / 正在回滚的那份备份目录（按钮据此禁用）。 */
   const [busy, setBusy] = React.useState<string | null>(null)
   /** 回滚 / 恢复弹窗：动作清单与确认按钮在同一块地方（同 ConfirmDialog.tsx 的说明）。 */
@@ -196,25 +195,7 @@ export function BackupPanel({
 
   return (
     <>
-      {error !== null && (
-        <p className="dsm-banner dsm-error">
-          <span>{error}</span>
-          <span className="dsm-spacer" />
-          {/* 关掉一条横幅：本页不用官方缺省的 ghost（那条标准见「动作行里的动作带边框」那篇笔记）。 */}
-          <Button variant="outline" size="sm" onClick={() => setError(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
-      {notice !== null && (
-        <p className="dsm-banner dsm-ok">
-          <span>{notice}</span>
-          <span className="dsm-spacer" />
-          <Button variant="outline" size="sm" onClick={() => setNotice(null)}>
-            {t('error.dismiss')}
-          </Button>
-        </p>
-      )}
+      {error !== null && <p className="dsm-error" role="alert">{error}</p>}
 
       {/*
         这一面**不套卡片**（与同步那一面同一条理由）：弹窗本身已经是容器，卡片只会在对话框里再画一圈

@@ -206,10 +206,10 @@ export function SyncDiffDialog({
       {/* 活会话的说明放在正文顶部：它解释了底栏为什么没有两枚按钮。原来塞在 footer 里，
           flex-end 把它顶到右下角，两行字像一句掉队的脚注，跟"只读"尾注还叠在一起。 */}
       {live === true && diff?.relation === 'forked' ? (
-        <p className="dsm-banner dsm-warn dsm-diffLive">{t('sync.diff.live')}</p>
+        <p className="dsm-warn">{t('sync.diff.live')}</p>
       ) : null}
       {state.status === 'busy' ? <div className="dsm-hint">{t('sync.diff.loading')}</div> : null}
-      {state.status === 'error' ? <p className="dsm-banner dsm-error">{state.message}</p> : null}
+      {state.status === 'error' ? <p className="dsm-error" role="alert">{state.message}</p> : null}
       {diff === undefined || data === undefined ? null : (
         <>
           <section className="dsm-diffSection">

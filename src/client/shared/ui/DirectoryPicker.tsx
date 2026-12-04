@@ -130,7 +130,7 @@ export function DirectoryPicker({
         <p className="dsm-hint dsm-browserPath">{listing?.path ?? startPath}</p>
       </Hint>
 
-      {error !== null && <p className="dsm-banner dsm-error">{t('error.failed', { reason: error })}</p>}
+      {error !== null && <p className="dsm-error" role="alert">{t('error.failed', { reason: error })}</p>}
 
       {busy && <p className="dsm-hint">{t('loading')}</p>}
 
