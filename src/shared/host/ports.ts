@@ -164,9 +164,20 @@ interface HostSessionQuery {
   }>
 }
 
-/** 宿主的 `sessionProjectionCache`：只要"冷读一条并写回检查点"这一件。 */
-interface HostProjectionCache {
-  coldSnapshot(meta: unknown, inheritedEventCount: unknown, events: readonly unknown[]): unknown
+/** 宿主的 `sessionProjectionCache`：只用到"立刻写一份检查点"这一件。 */
+interface HostProjectionCacheWrite {
+  write(session: unknown): Promise<void>
+}
+
+/** `ctx.sessionData.open(id, { mode: 'write' })` 交回来的可写会话数据（只用到这两件）。 */
+interface HostWritableSessionData {
+  flush(): Promise<void>
+  close(): Promise<void>
+}
+
+/** 宿主的 `sessionData` 服务：本端口只用到"按写模式打开一条存储会话"。 */
+interface HostSessionDataOpener {
+  open(id: string, options: { mode: 'write' }): Promise<HostWritableSessionData>
 }
 
 /**
@@ -174,7 +185,9 @@ interface HostProjectionCache {
  *
  * 为什么不自己写那份检查点文件：它是折叠的**种子**——`identity`（formatVersion/createdAt/cwd/isSeeded/
  * inheritedEventCount）与每行的 `ver`、`seq` 都归宿主，`ver` 对不上会被它静默丢弃、`seq` 写错会让它跳过
- * 真事件。宿主自己的两个服务正好做这件事：`readSession()` 读完校验，`coldSnapshot()` 折叠并写回。
+ * 真事件。这件事只能请宿主自己做：`sessionData.open(id, { mode: 'write' })` 拿到可写数据、
+ * `sessions.prepare(data, { mode: 'restore' })` 还原出会话、`data.flush()` 把恢复标记落盘，再用
+ * `sessionProjectionCache.write(session)` 写检查点，与升级指南给冷读补检查点的顺序一致。
  *
  * 认形状不认实现：少一件就当"这个宿主没有这套动作"，绝不半套上场。
  *
@@ -182,16 +195,36 @@ interface HostProjectionCache {
  * @returns 端口；这个宿主没有这套动作时 undefined。
  */
 export function hostCheckpointPort(ctx: unknown): CheckpointWarmPort | undefined {
-  const query = optionalService(ctx, 'sessionQuery') as Partial<HostSessionQuery> | undefined
-  const cache = optionalService(ctx, 'sessionProjectionCache') as Partial<HostProjectionCache> | undefined
-  if (query === undefined || cache === undefined) return undefined
-  if (typeof query.readSession !== 'function' || typeof cache.coldSnapshot !== 'function') return undefined
+  const cache = optionalService(ctx, 'sessionProjectionCache') as Partial<HostProjectionCacheWrite> | undefined
+  const sessionData = optionalService(ctx, 'sessionData') as Partial<HostSessionDataOpener> | undefined
+  const store = optionalService(ctx, 'sessions') as Partial<HostSessionStore> | undefined
+  if (
+    typeof cache?.write !== 'function' ||
+    typeof sessionData?.open !== 'function' ||
+    typeof store?.get !== 'function' ||
+    typeof store?.prepare !== 'function'
+  ) {
+    return undefined
+  }
 
   return {
     warm: async (sessionId) => {
-      // 宿主自己那两步：整份日志读完校验（不建活会话）→ 折叠所有投影单元并写回检查点（它自己 fail-soft）。
-      const loaded = await query.readSession!.call(query, sessionId)
-      cache.coldSnapshot!.call(cache, loaded.session, loaded.inheritedEventCount, loaded.events)
+      // 已经在宿主内存里：它是活的，状态本来就在，直接照当前状态写一份，不要再打开同一份数据。
+      const live = store.get!.call(store, sessionId)
+      if (live !== undefined) {
+        await cache.write!.call(cache, live)
+        return
+      }
+      const data = await sessionData.open!.call(sessionData, sessionId, { mode: 'write' })
+      try {
+        // `prepare` 还原会话时会补恢复标记；flush 必须在把它交给会话仓库之前，否则标记留在内存里丢掉，
+        // 检查点的 seq 就会比日志多一条。
+        const session = store.prepare!.call(store, data, { mode: 'restore' })
+        await data.flush()
+        await cache.write!.call(cache, session)
+      } finally {
+        await data.close()
+      }
     },
   }
 }
@@ -199,7 +232,8 @@ export function hostCheckpointPort(ctx: unknown): CheckpointWarmPort | undefined
 /** 宿主的 `sessions` 服务：本端口只用到"取活的 / 准备 / 入册 / 公告"这四件。 */
 interface HostSessionStore {
   get(id: string): unknown
-  prepare(id: string, options: unknown): unknown
+  /** 0.3 起签名是"用可写会话数据还原"，不再是按 id 现拼 seed（见 titleRefreshPort）。 */
+  prepare(data: unknown, options: unknown): unknown
   enter(session: unknown): () => void
   announce(session: unknown): void
 }
@@ -251,18 +285,12 @@ interface HostSessionWritePort {
  * 为什么不能只调一次 `sessionTitle.refresh()` 了事：**名称服务只认活会话**
  * （`refresh()` 第一件事就是 `sessions.get(id) !== session` 就抛），而这里是拿整库的 id 逐条重算，
  * 那些会话早就不在宿主内存里了。所以这条端口自己完成一次"临时挂载"：
- *
- *   1. `sessionQuery.readSession()` 把日志整份读完并校验，拿到 header 与全部事件（**不建活会话**，
- *      与 checkpoint-warm 那条路同一个调用）；
- *   2. `sessions.prepare(..., { eventState: 'detached' })` 按宿主自己的重放构造器还原出 Session。
- *      **还原出来的副本可能比磁盘多一条**：`Session.fromRestore` 只要发现 seed 的最后一条不是
- *      `session/end-seed`，构造时就自己补一条，于是后面每条事件的 seq 都比磁盘游标大 1；
- *   3. `sessions.enter()` + `sessions.announce()` —— `enter()` 返回的正是**卸载用的那个 disposer**，
- *      两者是宿主公开成对的挂载原语（`dsh-agent-loop` 的会话创建事务也是这么用的）；
- *   4. `sessionTitle.refresh()` 重算（标题事件进的是内存副本；此时没有写句柄，路由无人接）；
- *   5. 自己 `sessionPersistence.open(id, 'write')` 开句柄，把内存副本里"磁盘上还没有"的那几条
- *      ——从第 2 步补的那条标记开始，seq 正好接上磁盘游标——原样 `append()` 下去，然后关掉；
- *   6. 无论成败，`detach()` 把它摘掉，宿主内存里不留痕迹。
+ *   1. `sessionData.open(id, { mode: 'write' })` 打开存储会话，读完整份日志并校验；
+ *   2. `sessions.prepare(data, { mode: 'restore' })` 还原出 Session（会补恢复标记）；
+ *   3. `data.flush()` 把恢复标记落盘——必须在入册之前，否则标记留在内存里丢掉、seq 对不上；
+ *   4. `sessions.enter()` + `sessions.announce()` 临时挂上，`enter()` 返回的正是卸载用的 disposer；
+ *   5. `sessionTitle.refresh()` 重算，标题事件由宿主自己的写句柄直接写进同一份数据，不用再开句柄；
+ *   6. 无论成败，`detach()` 摘掉、`data.close()` 还回句柄。
  *
  * 代价是每条会话要整份解一次日志（实测 6MB ≈1.7 秒），所以编排层顺序跑并报进度——**不并发**，那等于
  * 同时挂 N 条会话并发 N 个模型请求。
@@ -270,7 +298,7 @@ interface HostSessionWritePort {
  * 会话**已经在宿主内存里**（比如用户正开着的这条）时走另一条路：直接用那条活会话重算，不挂不摘、
  * 也不碰写句柄（它归宿主的 agent loop 所有，抢来开第二个会直接抛 AlreadyOwned）。
  *
- * 认形状不认实现：四件里少一件就当"这个宿主没有这套能力"（界面据此禁用按钮并说明原因）。
+ * 认形状不认实现：少一件就当"这个宿主没有这套能力"（界面据此禁用按钮并说明原因）。
  *
  * `options.includePinned` 由调用方显式打开时才连 `user` 源（用户改过名 / 脚本或导入写下的）一起重算
  * ——默认跳过，理由见 `TitleRefreshOptions`。
@@ -282,8 +310,8 @@ export function titleRefreshPort(ctx: unknown): TitleRefreshPort | undefined {
   const store = optionalService(ctx, 'sessions') as Partial<HostSessionStore> | undefined
   const query = optionalService(ctx, 'sessionQuery') as Partial<HostSessionQuery> | undefined
   const titles = optionalService(ctx, 'sessionTitle') as Partial<HostSessionTitle> | undefined
-  const persistence = optionalService(ctx, 'sessionPersistence') as Partial<HostSessionWritePort> | undefined
-  if (store === undefined || query === undefined || titles === undefined || persistence === undefined) return undefined
+  const sessionData = optionalService(ctx, 'sessionData') as Partial<HostSessionDataOpener> | undefined
+  if (store === undefined || query === undefined || titles === undefined || sessionData === undefined) return undefined
   if (
     typeof store.get !== 'function' ||
     typeof store.prepare !== 'function' ||
@@ -292,7 +320,7 @@ export function titleRefreshPort(ctx: unknown): TitleRefreshPort | undefined {
     typeof query.readSession !== 'function' ||
     typeof titles.get !== 'function' ||
     typeof titles.refresh !== 'function' ||
-    typeof persistence.open !== 'function'
+    typeof sessionData.open !== 'function'
   ) {
     return undefined
   }
@@ -352,46 +380,24 @@ export function titleRefreshPort(ctx: unknown): TitleRefreshPort | undefined {
       // 已经在内存里：直接用那条活会话重算，不挂不摘也不碰写句柄（它归宿主自己所有）。
       if (live !== undefined) return settle(live, options)
 
-      const loaded = await query.readSession!.call(query, sessionId)
-      const session = store.prepare!.call(store, sessionId, {
-        seed: loaded.events,
-        meta: loaded.session,
-        inheritedEventCount: loaded.inheritedEventCount,
-        eventState: 'detached',
-      })
-      /**
-       * 磁盘上已有的条数，也就是写句柄的游标。
-       *
-       * `prepare()` 可能已经在这之上补了一条 `session/end-seed`（见上），所以"新事件"要从这一条
-       * 开始取——它的 seq 正好等于游标，整批写下去才连得上。
-       */
-      const stored = loaded.events.length
-
-      const detach = store.enter!.call(store, session)
+      await query.readSession!.call(query, sessionId)
+      // 0.3 起：会话数据自己带着写句柄，不需要也不能再单独开一个 `sessionPersistence` 句柄。
+      // `readSession()` 仍然用来确认这条日志读得动（失败要如实报成这一条失败）。
+      const data = await sessionData.open!.call(sessionData, sessionId, { mode: 'write' })
+      let detach: (() => void) | undefined
       try {
+        // 先还原会话、把恢复标记落盘，再交给会话仓库入册；之后 `refresh()` 追加的标题事件由宿主的
+        // 写句柄直接写下去。顺序反了会把恢复标记留在内存里丢掉，seq 与磁盘对不上。
+        const session = store.prepare!.call(store, data, { mode: 'restore' })
+        await data.flush()
+        detach = store.enter!.call(store, session)
         store.announce!.call(store, session)
-        const outcome = await settle(session, options)
-
-        // 自己开句柄写入磁盘：不用 `sessions.flush()`，那条路按 id 路由出去的事件带的是内存副本里的
-        // seq，而内存副本比磁盘多一条，写入磁盘会被宿主的连续性校验挡住（见 `HostSessionWritePort`）。
-        const produced = (session as HostSessionLog).snapshotEvents(stored)
-        // 头一条就是 `prepare()` 补的那条标记时，它不算"改了东西"：只有它、没有别的新事件时不写，
-        // 免得给日志添一条什么都没发生的记号。
-        const marker = produced[0]?.type === 'session/end-seed' ? 1 : 0
-        if (produced.length > marker) {
-          const handle = await persistence.open!.call(persistence, sessionId, 'write')
-          try {
-            await handle.append(produced)
-          } finally {
-            // 句柄按 id 独占（第二个 open 会抛 AlreadyOwned），无论追加成败都要还回去。
-            await handle.close()
-          }
-        }
-        return outcome
+        return await settle(session, options)
       } finally {
-        // 卸载放在最外层：开句柄失败、追加失败、close 失败都不能把它留在宿主内存里。漏一条的后果是
+        // 卸载放在最外层：开数据失败、入册失败、刷新失败都不能把它留在宿主内存里。漏一条的后果是
         // 它在会话列表里一直挂着"活动中"、还删不掉（宿主拒绝删除活会话），要到重启宿主才清得掉。
-        detach()
+        detach?.()
+        await data.close()
       }
     },
   }

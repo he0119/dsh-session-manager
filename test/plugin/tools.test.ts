@@ -26,7 +26,6 @@ import {
   attachmentPort,
   directoryPickerKind,
   effectMode,
-  hostCheckpointPort,
   hostRegistryPort,
   liveSessionIds,
   titleRefreshPort,
@@ -892,39 +891,6 @@ test('sync_sessions：预览只读、apply 才应用；远端那条按映射改�
   }
 })
 
-test('补齐列表元数据的端口：认形状，按宿主自己的两步走（读日志 → 写回检查点）', async () => {
-  const calls: string[] = []
-  const loaded = { session: { id: 's-1', version: 4 }, inheritedEventCount: 7, events: [{ type: 'session' }] }
-  const fakeCtx = (query: unknown, cache: unknown): unknown => ({
-    get: (name: string) => (name === 'sessionQuery' ? query : name === 'sessionProjectionCache' ? cache : undefined),
-  })
-  const readyQuery = {
-    readSession: async (id: string): Promise<typeof loaded> => {
-      calls.push(`read:${id}`)
-      return loaded
-    },
-  }
-  const readyCache = {
-    coldSnapshot: (meta: unknown, inheritedEventCount: unknown, events: readonly unknown[]): void => {
-      calls.push('coldSnapshot')
-      // 转手的三件必须原样是宿主 readSession() 交给我们的那三件：换一个名字、少一件都会写错检查点。
-      assert.equal(meta, loaded.session)
-      assert.equal(inheritedEventCount, loaded.inheritedEventCount)
-      assert.equal(events, loaded.events)
-    },
-  }
-
-  assert.equal(hostCheckpointPort(fakeCtx(undefined, readyCache)), undefined, '没有 sessionQuery：补不了')
-  assert.equal(hostCheckpointPort(fakeCtx(readyQuery, undefined)), undefined, '没有投影缓存：补不了')
-  assert.equal(hostCheckpointPort(fakeCtx({}, readyCache)), undefined, 'readSession 形状不认')
-  assert.equal(hostCheckpointPort(fakeCtx(readyQuery, {})), undefined, 'coldSnapshot 形状不认')
-  assert.equal(hostCheckpointPort({}), undefined, '连 ctx 形状都不对时也必须给个答案，而不是抛')
-
-  const port = hostCheckpointPort(fakeCtx(readyQuery, readyCache))
-  assert.ok(port, '两件都齐：端口拿得到')
-  await port.warm('s-1')
-  assert.deepEqual(calls, ['read:s-1', 'coldSnapshot'], '顺序不能反：没有事件就没有可折的东西')
-})
 
 /**
  * 一套照宿主语义做出来的假件，只做"临时挂载 → 重算 → 写入磁盘 → 摘掉"这条路上用到的几件。
@@ -984,8 +950,9 @@ function fakeRetitleHost(options: { stored?: number; endsWithSeed?: boolean } = 
   const calls: string[] = []
   const header = { id: 's-1', version: 4, createdAt: 1 }
   let live: FakeRetitleSession | undefined
-  /** 宿主那条"活会话的 append 按 id 路由给写句柄"的路：句柄开着就收进它的缓冲。 */
-  let routed: FakeRetitleEvent[] | undefined
+  /** 可写会话数据：0.3 里 `prepare()` 还原会话、`flush()` 落构造期补的标记，用的是同一份日志。 */
+  let dataLog: FakeRetitleEvent[] = []
+  let opened: unknown
 
   /** 宿主写入磁盘的那一步：先核 seq 连续（`assertContiguous`），再落到磁盘上。 */
   const writeBatch = async (events: readonly FakeRetitleEvent[]): Promise<void> => {
@@ -1000,28 +967,39 @@ function fakeRetitleHost(options: { stored?: number; endsWithSeed?: boolean } = 
     for (const event of events) disk.push({ type: event.type, seq: event.seq })
   }
 
-  const makeSession = (log: FakeRetitleEvent[]): FakeRetitleSession => ({
-    id: 's-1',
-    log,
-    snapshotEvents: (fromSeq = 0) => log.slice(fromSeq),
-    append: (type) => {
-      const event = { type, seq: log.length }
-      log.push(event)
-      calls.push(`append:${type}`)
-      // 活会话的 append 一律发给"已登记写句柄"那一条（没有句柄就不发）。
-      routed?.push({ type: event.type, seq: event.seq })
-    },
-  })
+  const makeSession = (log: FakeRetitleEvent[]): FakeRetitleSession => {
+    const session: FakeRetitleSession = {
+      id: 's-1',
+      log,
+      snapshotEvents: (fromSeq = 0) => log.slice(fromSeq),
+      append: (type) => {
+        const event = { type, seq: log.length }
+        log.push(event)
+        calls.push(`append:${type}`)
+        // 0.3：会话入册后，标题事件由宿主自己的写句柄直接写进同一份数据（seq 与磁盘游标连续）。
+        if (live !== session) return
+        if (host.failAppend !== undefined) throw host.failAppend
+        calls.push('write:1')
+        const cursor = disk.length
+        if (event.seq !== cursor) {
+          throw new Error(`append seq mismatch for "s-1": expected ${String(cursor)} at index 0, got ${String(event.seq)}`)
+        }
+        disk.push({ type: event.type, seq: event.seq })
+      },
+    }
+    return session
+  }
 
   const sessions = {
     get: (id: string): unknown => {
       calls.push(`get:${id}`)
       return live
     },
-    prepare: (id: string, prepared: unknown): unknown => {
-      calls.push(`prepare:${id}`)
-      const seed = (prepared as { seed: ReadonlyArray<FakeRetitleEvent> }).seed
-      const log = seed.map((event) => ({ type: event.type, seq: event.seq }))
+    prepare: (data: unknown, options: { mode: string }): unknown => {
+      assert.equal(data, opened, 'prepare() 必须拿 open() 交回来的那份数据')
+      assert.equal(options.mode, 'restore')
+      calls.push('prepare')
+      const log = dataLog
       // 宿主 `Session.fromRestore`：seed 的最后一条不是 `session/end-seed` 就自己补一条。
       if (log.at(-1)?.type !== 'session/end-seed') log.push({ type: 'session/end-seed', seq: log.length })
       return makeSession(log)
@@ -1036,12 +1014,6 @@ function fakeRetitleHost(options: { stored?: number; endsWithSeed?: boolean } = 
     },
     announce: (): void => {
       calls.push('announce')
-    },
-    /** 宿主 `session/flush` 上的持久化监听器：把路由过来的事件排干写入磁盘（旧路子用的就是它）。 */
-    flush: async (): Promise<boolean> => {
-      calls.push('flush')
-      if (routed !== undefined && routed.length > 0) await writeBatch(routed.splice(0))
-      return true
     },
   }
 
@@ -1063,23 +1035,23 @@ function fakeRetitleHost(options: { stored?: number; endsWithSeed?: boolean } = 
     },
   }
 
-  const sessionPersistence = {
-    open: async (id: string, access: string) => {
-      calls.push(`open:${id}:${access}`)
-      const buffered: FakeRetitleEvent[] = []
-      routed = buffered
-      return {
-        append: async (events: readonly FakeRetitleEvent[]): Promise<void> => {
-          await writeBatch(events)
+  const sessionData = {
+    open: async (id: string, options: { mode: string }) => {
+      calls.push(`open:${id}:${options.mode}`)
+      dataLog = disk.map((event) => ({ ...event }))
+      const data = {
+        flush: async (): Promise<void> => {
+          calls.push('flush')
+          const extra = dataLog.slice(disk.length)
+          if (extra.length > 0) await writeBatch(extra)
         },
         close: async (): Promise<void> => {
           calls.push('close')
-          routed = undefined
-          // 宿主的 close 先把路由过来的缓冲排干，再放锁。
-          if (buffered.length > 0) await writeBatch(buffered.splice(0))
           if (host.failClose !== undefined) throw host.failClose
         },
       }
+      opened = data
+      return data
     },
   }
 
@@ -1098,7 +1070,7 @@ function fakeRetitleHost(options: { stored?: number; endsWithSeed?: boolean } = 
       live = session
       return session
     },
-    services: { sessions, sessionQuery, sessionTitle, sessionPersistence },
+    services: { sessions, sessionQuery, sessionTitle, sessionData },
   }
   return host
 }
@@ -1116,18 +1088,16 @@ test('重新生成名称的端口：新事件由自己开的写句柄写入磁�
   assert.equal(titleRefreshPort(retitleCtx({ ...all, sessionQuery: undefined })), undefined, '没有 sessionQuery')
   assert.equal(titleRefreshPort(retitleCtx({ ...all, sessionTitle: undefined })), undefined, '没有 sessionTitle')
   assert.equal(
-    titleRefreshPort(retitleCtx({ ...all, sessionPersistence: undefined })),
+    titleRefreshPort(retitleCtx({ ...all, sessionData: undefined })),
     undefined,
-    '没有持久化：写不了盘，宁可说没有这个能力',
+    '没有会话数据服务：开不了写模式的数据，宁可说没有这个能力',
   )
   assert.equal(titleRefreshPort(retitleCtx({ ...all, sessions: { get: () => undefined } })), undefined, 'sessions 形状不认')
-  assert.equal(titleRefreshPort(retitleCtx({ ...all, sessionPersistence: {} })), undefined, '持久化形状不认')
+  assert.equal(titleRefreshPort(retitleCtx({ ...all, sessionData: {} })), undefined, '会话数据形状不认')
   assert.equal(titleRefreshPort({}), undefined, '连 ctx 形状都不对时也必须给个答案，而不是抛')
 
-  // 写入磁盘不再经 `sessions.flush()`，所以它缺席不影响这条能力在不在。
-  const sessionsWithoutFlush = { ...(all.sessions as Record<string, unknown>) }
-  delete sessionsWithoutFlush.flush
-  assert.ok(titleRefreshPort(retitleCtx({ ...all, sessions: sessionsWithoutFlush })), '不需要 flush 也算有这个能力')
+  // 只要 `sessionData.open` 在，这条能力就在；旧的 `sessionPersistence` 不再是必需项。
+  assert.ok(titleRefreshPort(retitleCtx({ ...all })), '四件齐了就该有这个能力')
 
   // 一、日志停在 turn/end（246 条）：`prepare()` 会补一条 end-seed，它和标题一起写下去，seq 正好接上
   //    磁盘游标——这正是旧路子写不动的那一批。
@@ -1135,20 +1105,26 @@ test('重新生成名称的端口：新事件由自己开的写句柄写入磁�
   trailingTurn.current = { title: '你应该参考 https://github.com/he011', source: { kind: 'fallback' } }
   assert.deepEqual(await titleRefreshPort(trailingTurn.ctx)!.refresh('s-1'), { status: 'retitled', title: '重算出来的名字' })
   assert.equal(trailingTurn.isLive(), false, '临时挂载必须摘掉')
-  assert.deepEqual(trailingTurn.calls, [
-    'get:s-1',
-    'read:s-1',
-    'prepare:s-1',
-    'enter',
-    'announce',
-    'titles:get',
-    'titles:refresh',
-    'append:session/title',
-    'open:s-1:write',
-    'write:2',
-    'close',
-    'detach',
-  ], '写入磁盘要排在卸载之前：自己开句柄写下去，再把会话还回去')
+  assert.deepEqual(
+    trailingTurn.calls,
+    [
+      'get:s-1',
+      'read:s-1',
+      'open:s-1:write',
+      'prepare',
+      'flush',
+      'write:1',
+      'enter',
+      'announce',
+      'titles:get',
+      'titles:refresh',
+      'append:session/title',
+      'write:1',
+      'detach',
+      'close',
+    ],
+    '恢复标记先落盘（否则标题事件的 seq 会跳一号），再摘会话、还句柄',
+  )
   assert.deepEqual(
     trailingTurn.disk.slice(246),
     [
@@ -1172,8 +1148,20 @@ test('重新生成名称的端口：新事件由自己开的写句柄写入磁�
   const pinned = fakeRetitleHost({ stored: 246 })
   pinned.current = { title: '我自己改的名字', source: { kind: 'user' } }
   assert.deepEqual(await titleRefreshPort(pinned.ctx)!.refresh('s-1'), { status: 'skipped', reason: 'pinned' })
-  assert.deepEqual(pinned.calls, ['get:s-1', 'read:s-1', 'prepare:s-1', 'enter', 'announce', 'titles:get', 'detach'])
-  assert.equal(pinned.disk.length, 246, '什么都没变，就不要给日志添一条空记号')
+  assert.deepEqual(pinned.calls, [
+    'get:s-1',
+    'read:s-1',
+    'open:s-1:write',
+    'prepare',
+    'flush',
+    'write:1',
+    'enter',
+    'announce',
+    'titles:get',
+    'detach',
+    'close',
+  ])
+  assert.equal(pinned.disk.length, 247, '0.3 打开会话时会先把恢复标记落盘，即使标题没变')
   assert.equal(pinned.isLive(), false)
 
   // 四、`includePinned` 显式打开时（一次性清理那些"标题是脚本 / 导入写的"会话）：照样重算并写入磁盘。
@@ -1203,7 +1191,7 @@ test('重新生成名称的端口：新事件由自己开的写句柄写入磁�
   empty.current = undefined
   empty.onRefresh = async () => undefined
   assert.deepEqual(await titleRefreshPort(empty.ctx)!.refresh('s-1'), { status: 'skipped', reason: 'no-human-message' })
-  assert.equal(empty.disk.length, 246)
+  assert.equal(empty.disk.length, 247, '恢复标记会落盘，标题没有就不写')
   assert.equal(empty.isLive(), false)
 
   // 七、这条会话没有过主模型请求：宿主那句话是"本来就无从取名"，不是失败；挂载照样摘干净。
@@ -1254,7 +1242,11 @@ test('重新生成名称的端口：新事件由自己开的写句柄写入磁�
     return { title: '新标题', source: { kind: 'provider' } }
   }
   assert.deepEqual(await titleRefreshPort(liveHost.ctx)!.refresh('s-1'), { status: 'retitled', title: '新标题' })
-  assert.deepEqual(liveHost.calls, ['get:s-1', 'titles:get', 'titles:refresh', 'append:session/title'], '活会话那条路上不该出现读日志 / 挂载 / 写句柄')
+  assert.deepEqual(
+    liveHost.calls,
+    ['get:s-1', 'titles:get', 'titles:refresh', 'append:session/title', 'write:1'],
+    '活会话那条路上不该出现读日志 / 挂载 / 开数据，它的标题事件直接由宿主写盘',
+  )
   assert.equal(liveHost.isLive(), true, '活会话不该被摘掉')
   assert.equal(liveSession.log.at(-1)?.type, 'session/title')
 })
