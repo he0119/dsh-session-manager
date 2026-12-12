@@ -164,18 +164,7 @@ interface HostSessionQuery {
   }>
 }
 
-/**
- * 宿主的 `sessionProjectionCache`（0.2.3）：只要"冷读一条并写回检查点"这一件。
- *
- * 0.3 起这个方法被删除（见 DSH 升级指南 v0.2.3-alpha.4/session-state-map 与
- * projection-cache-cached-snapshot-options），改由下面的 {@link HostProjectionCacheWrite} 写、
- * 会话数据自己折叠。
- */
-interface HostProjectionCacheLegacy {
-  coldSnapshot(meta: unknown, inheritedEventCount: unknown, events: readonly unknown[]): unknown
-}
-
-/** 宿主的 `sessionProjectionCache`（0.3 起）：只保留"立刻写一份检查点"这一件。 */
+/** 宿主的 `sessionProjectionCache`：只用到"立刻写一份检查点"这一件（0.2.3 的 `coldSnapshot` 已删除）。 */
 interface HostProjectionCacheWrite {
   write(session: unknown): Promise<void>
 }
@@ -196,13 +185,12 @@ interface HostSessionDataOpener {
  *
  * 为什么不自己写那份检查点文件：它是折叠的**种子**——`identity`（formatVersion/createdAt/cwd/isSeeded/
  * inheritedEventCount）与每行的 `ver`、`seq` 都归宿主，`ver` 对不上会被它静默丢弃、`seq` 写错会让它跳过
- * 真事件。这件事只能请宿主自己做，但两代宿主给的路不一样：
+ * 真事件。这件事只能请宿主自己做：`sessionData.open(id, { mode: 'write' })` 拿到可写数据、
+ * `sessions.prepare(data, { mode: 'restore' })` 还原出会话、`data.flush()` 把恢复标记落盘，再用
+ * `sessionProjectionCache.write(session)` 写检查点，与升级指南给冷读补检查点的顺序一致。
  *
- *   - 0.2.3：`readSession()` 读完校验，`sessionProjectionCache.coldSnapshot()` 折叠并写回；`sessionData`
- *     服务此时也已经在（0.2.3-alpha.3 起），所以不能靠它的有无判断代次，先认 `coldSnapshot`。
- *   - 0.3 起：`coldSnapshot` 删了。改成 `sessionData.open(id, { mode: 'write' })` 拿到可写数据、
- *     `sessions.prepare(data, { mode: 'restore' })` 还原出会话、`data.flush()` 把恢复标记落盘，再用
- *     `sessionProjectionCache.write(session)` 写检查点，与升级指南给冷读补检查点的顺序一致。
+ * 0.2.3 的 `sessionProjectionCache.coldSnapshot()` 在 0.3 已删除；本插件只声明支持 0.3，
+ * 所以这里不再保留那条旧路径。
  *
  * 认形状不认实现：少一件就当"这个宿主没有这套动作"，绝不半套上场。
  *
@@ -210,30 +198,14 @@ interface HostSessionDataOpener {
  * @returns 端口；这个宿主没有这套动作时 undefined。
  */
 export function hostCheckpointPort(ctx: unknown): CheckpointWarmPort | undefined {
-  const query = optionalService(ctx, 'sessionQuery') as Partial<HostSessionQuery> | undefined
-  if (query === undefined || typeof query.readSession !== 'function') return undefined
-  const cache = optionalService(ctx, 'sessionProjectionCache') as
-    | (Partial<HostProjectionCacheLegacy> & Partial<HostProjectionCacheWrite>)
-    | undefined
-  if (cache === undefined) return undefined
-
-  if (typeof cache.coldSnapshot === 'function') {
-    return {
-      warm: async (sessionId) => {
-        // 宿主自己那两步：整份日志读完校验（不建活会话）→ 折叠所有投影单元并写回检查点（它自己 fail-soft）。
-        const loaded = await query.readSession!.call(query, sessionId)
-        cache.coldSnapshot!.call(cache, loaded.session, loaded.inheritedEventCount, loaded.events)
-      },
-    }
-  }
-
+  const cache = optionalService(ctx, 'sessionProjectionCache') as Partial<HostProjectionCacheWrite> | undefined
   const sessionData = optionalService(ctx, 'sessionData') as Partial<HostSessionDataOpener> | undefined
   const store = optionalService(ctx, 'sessions') as Partial<HostSessionStore> | undefined
   if (
+    typeof cache?.write !== 'function' ||
     typeof sessionData?.open !== 'function' ||
     typeof store?.get !== 'function' ||
-    typeof store?.prepare !== 'function' ||
-    typeof cache.write !== 'function'
+    typeof store?.prepare !== 'function'
   ) {
     return undefined
   }
