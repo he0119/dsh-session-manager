@@ -272,8 +272,8 @@ export interface EffectOutcome {
  * 宿主"补齐列表元数据"的两个服务收成的端口（见 checkpoint-warm.ts）。
  *
  * 宿主的会话列表**不读日志**：没活过的会话，标题 / 空白 / 最后活动时间都从它自己持久化的投影检查点里
- * 取，取不到就显示"未命名"。本插件只能借宿主自己的冷读补那一条记录——`sessionQuery.readSession()` 加
- * `sessionProjectionCache.coldSnapshot()`——自己写那份文件是错的（见 checkpoint-warm.ts 的开头）。
+ * 取，取不到就显示"未命名"。本插件只能借宿主自己的能力补那一条记录——打开可写会话数据、还原会话后
+ * 用投影缓存写回——自己写那份文件是错的（见 checkpoint-warm.ts 的开头）。
  *
  * 由宿主那半侧（`hostCheckpointPort()`）探测并交出，核心层只认这个形状——本类型不 import 任何宿主包。
  */

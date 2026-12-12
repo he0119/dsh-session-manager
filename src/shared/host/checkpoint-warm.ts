@@ -11,9 +11,9 @@
 // 这里做的**不是**自己写那份文件（它是折叠的种子：identity 与每行的 `ver`/`seq` 都归宿主，写错会让宿主
 // 跳过真事件），而是把宿主自己的冷读走一遍：
 //
-//   1. `sessionQuery.readSession()`：读完整日志并校验，**不**把它变成活会话；
-//   2. `sessionProjectionCache.coldSnapshot()`：折叠所有投影单元并写回检查点（宿主自己的文档写明
-//      "第一次冷读会建立缓存行"）。
+//   1. `sessionData.open(id, { mode: 'write' })`：打开存储会话，读完整份日志并校验；
+//   2. `sessions.prepare(data, { mode: 'restore' })` 还原会话后先 `data.flush()` 把恢复标记落盘，
+//      再用 `sessionProjectionCache.write(session)` 写回检查点。
 //
 // 代价是每条应用会话要把整份日志读一遍折一遍（≈ 手动点开一次的代价）。所以这里逐条兜住失败、绝不影响
 // 应用结论：日志已经在盘上了，这一步只补宿主那份派生数据。
@@ -24,7 +24,7 @@ import type { CheckpointWarmPort, ProgressReporter, WarmOutcome } from '../types
 /** `warmCheckpoints()` 的依赖：宿主那半侧探测出来的端口（缺席 = 这个宿主没有那套动作）。 */
 export interface WarmDeps {
   /**
-   * 探测宿主"补齐列表元数据"的两个服务（`sessionQuery` + `sessionProjectionCache`）。
+   * 探测宿主"补齐列表元数据"的那几个服务（`sessionData` + `sessions` + `sessionProjectionCache`）。
    *
    * 每次调用**重新探测**（与 `EffectDeps.hostRegistry` 同一条理由）：老版本宿主、只装了工具的前端都
    * 可能没有这套服务，探测结果不该被缓存。

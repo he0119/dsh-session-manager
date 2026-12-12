@@ -164,7 +164,7 @@ interface HostSessionQuery {
   }>
 }
 
-/** 宿主的 `sessionProjectionCache`：只用到"立刻写一份检查点"这一件（0.2.3 的 `coldSnapshot` 已删除）。 */
+/** 宿主的 `sessionProjectionCache`：只用到"立刻写一份检查点"这一件。 */
 interface HostProjectionCacheWrite {
   write(session: unknown): Promise<void>
 }
@@ -188,9 +188,6 @@ interface HostSessionDataOpener {
  * 真事件。这件事只能请宿主自己做：`sessionData.open(id, { mode: 'write' })` 拿到可写数据、
  * `sessions.prepare(data, { mode: 'restore' })` 还原出会话、`data.flush()` 把恢复标记落盘，再用
  * `sessionProjectionCache.write(session)` 写检查点，与升级指南给冷读补检查点的顺序一致。
- *
- * 0.2.3 的 `sessionProjectionCache.coldSnapshot()` 在 0.3 已删除；本插件只声明支持 0.3，
- * 所以这里不再保留那条旧路径。
  *
  * 认形状不认实现：少一件就当"这个宿主没有这套动作"，绝不半套上场。
  *
@@ -287,14 +284,7 @@ interface HostSessionWritePort {
  *
  * 为什么不能只调一次 `sessionTitle.refresh()` 了事：**名称服务只认活会话**
  * （`refresh()` 第一件事就是 `sessions.get(id) !== session` 就抛），而这里是拿整库的 id 逐条重算，
- * 那些会话早就不在宿主内存里了。所以这条端口自己完成一次"临时挂载"。两代宿主给的路不一样：
- *
- * 0.2.3 当年是：`readSession()` 读日志校验 → `sessions.prepare(id, { eventState: 'detached' })`
- * 按重放还原 → `enter()`/`announce()` 挂上 → `refresh()` 重算 → 自己开 `sessionPersistence`
- * 写句柄把内存副本比磁盘多出的那几条（第一条是 `prepare()` 补的 `session/end-seed`）追加下去。
- * 那条路在 `prepare` 改成"用会话数据还原"之后就不成立了。
- *
- * 0.3 起是（本文件现在的实现）：
+ * 那些会话早就不在宿主内存里了。所以这条端口自己完成一次"临时挂载"：
  *   1. `sessionData.open(id, { mode: 'write' })` 打开存储会话，读完整份日志并校验；
  *   2. `sessions.prepare(data, { mode: 'restore' })` 还原出 Session（会补恢复标记）；
  *   3. `data.flush()` 把恢复标记落盘——必须在入册之前，否则标记留在内存里丢掉、seq 对不上；
