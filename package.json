@@ -28,7 +28,7 @@
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "^0.2.3-alpha.3"
+    "dsh": "^0.3.0-alpha.1"
   },
   "dsh": {
     "bundle": {
@@ -86,22 +86,22 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.2.0-alpha.2",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.3-alpha.3",
-    "@deepseek-ai/dsh-storage-domain": "^0.2.3-alpha.3",
-    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3",
-    "@deepseek-ai/schemastery": "^3.20.0-alpha.2"
+    "@deepseek-ai/cordis": "^4.2.0-alpha.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-storage-domain": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-alpha.1",
+    "@deepseek-ai/schemastery": "^3.20.0-alpha.4"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.2.0-alpha.2",
-    "@deepseek-ai/dsh-client-locale": "^0.2.3-alpha.3",
-    "@deepseek-ai/dsh-client-store": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.3-alpha.3",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.2.3-alpha.3",
-    "@deepseek-ai/dsh-storage": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-storage-domain": "^0.2.3-alpha.3",
-    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3",
-    "@deepseek-ai/schemastery": "^3.20.0-alpha.2",
+    "@deepseek-ai/cordis": "^4.2.0-alpha.4",
+    "@deepseek-ai/dsh-client-locale": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-store": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-storage": "0.3.0-alpha.1",
+    "@deepseek-ai/dsh-storage-domain": "^0.3.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-alpha.1",
+    "@deepseek-ai/schemastery": "^3.20.0-alpha.4",
     "@types/node": "^24.0.0",
     "@types/react": "~19.3",
     "immer": "^10.2.0",
