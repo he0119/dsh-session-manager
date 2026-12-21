@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { createDavClient, DavError, parseMultiStatus } from '../../../src/operations/sync/dav.ts'
+import { createDavClient, DavError, parseMultiStatus, replySnippet } from '../../../src/operations/sync/dav.ts'
 import { startDavFixture, type DavFixture } from '../../fixtures/dav-fixture.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
 
@@ -260,4 +260,67 @@ test('dav：多状态响应解析对前缀、绝对 URL 与实体转义都宽容
 
 test('dav：解析不出 response 时返回空数组（畸形响应不阻塞整次同步）', () => {
   assert.deepEqual(parseMultiStatus('<html>不是 multistatus</html>', { path: '/dav/machines', relative: 'machines' }), [])
+})
+
+/**
+ * 一个只回固定应答的 `fetch`：MKCOL 一律 405（"已经有了"），其余方法回 `reply` 给的那一份。
+ * 用来模拟"请求被另一台反向代理接住"——那台机器对什么请求都回同一句 404。
+ */
+function cannedFetch(reply: () => Response): typeof fetch {
+  return (async (_url: string | URL | Request, init?: RequestInit) =>
+    init?.method === 'MKCOL' ? new Response(null, { status: 405, statusText: 'Method Not Allowed' }) : reply()) as typeof fetch
+}
+
+test('dav：失败的报错带上服务器原话，看得出请求落到了哪台机器', async () => {
+  const client = createDavClient({
+    baseUrl: 'https://webdav.example.com',
+    fetchImpl: cannedFetch(() => new Response('没有这个站点：webdav.example.com', { status: 404, statusText: 'Not Found' })),
+  })
+  const error = await client.put('dsh-session-manager/attachments/objects/f9/f95f', Buffer.from('x')).then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  )
+  assert.ok(error instanceof DavError)
+  assert.equal(error.status, 404)
+  assert.equal(
+    error.message,
+    'PUT https://webdav.example.com/dsh-session-manager/attachments/objects/f9/f95f 返回 404 Not Found，' +
+      '服务器回复：没有这个站点：webdav.example.com',
+  )
+  // 「测试连接」走的探测也带同一句：地址解析到别处时，在设置页就能看出来。
+  const probe = await client.probe('dsh-session-manager')
+  assert.equal(probe.rootStatus, 404)
+  assert.match(String(probe.detail), /返回 404 Not Found，服务器回复：没有这个站点：webdav\.example\.com$/)
+})
+
+test('dav：服务器原话去掉 HTML、压成一行、截断，与状态说明相同时不重复', async () => {
+  const html = '<html><head><title>502</title><style>body{color:red}</style></head>' +
+    '<body>\n<h1>Bad   Gateway</h1>\r\n<p>upstream &amp; friends</p></body></html>'
+  assert.equal(await replySnippet(new Response(html, { status: 502 })), '502 Bad Gateway upstream & friends')
+  // 只重复了状态说明的那种正文（不少服务器 404 就回一句 Not Found）不再说第二遍。
+  assert.equal(await replySnippet(new Response('Not Found\n', { status: 404, statusText: 'Not Found' })), undefined)
+  assert.equal(await replySnippet(new Response('404 not found', { status: 404, statusText: 'Not Found' })), undefined)
+  assert.equal(await replySnippet(new Response('   ', { status: 500 })), undefined)
+  assert.equal(await replySnippet(new Response(null, { status: 500 })), undefined)
+  // 长正文截到 160 个字（按字符数，中文不被截成半个），末尾带省略号。
+  const long = await replySnippet(new Response('错'.repeat(500), { status: 500 }))
+  assert.equal(long, `${'错'.repeat(160)}…`)
+})
+
+test('dav：读服务器原话只读开头几 KB，不会把一份没完没了的正文读完', async () => {
+  let pulled = 0
+  let cancelled = false
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += 1
+      controller.enqueue(new TextEncoder().encode('a'.repeat(1024)))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  const reply = await replySnippet(new Response(endless, { status: 500 }))
+  assert.equal(reply, `${'a'.repeat(160)}…`)
+  assert.ok(pulled <= 8, `读了 ${pulled} 块`)
+  assert.ok(cancelled, '读够之后要把剩下的正文取消掉，连接才能放回去')
 })

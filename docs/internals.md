@@ -204,6 +204,9 @@
   弹窗里每点一次「以本机为准 / 以远端为准」，原来重走一遍 `prepareSync()`（预览 2.1 s）；现在带着
   `planId` 回来，宿主用预览留下的输入（本机清单、远端索引、项目身份、内容指纹、那几对的内容关系）只
   跑一遍纯计划计算（`replanPrepared()`），几十毫秒。
+- [WebDAV 报错带上服务器原话](../.agents/notes/implemented/bug-fix/2026-12-21-dav-errors-quote-the-server.md)：
+  失败时只有状态码分不清"远端少了目录"与"请求落到了别的机器"，`dav.ts` 的 `failureMessage()` 在
+  状态后面接上 `replySnippet()` 从正文取的至多 160 个字（只读前 4 KB）。
 - `src/operations/sync/dav.ts` 是那四种方法与 Basic 鉴权（含宽容的多状态响应解析），`src/operations/sync/index.ts` 是索引与远端布局，`sync.ts` 是计划与应用：
   界面那条路是 `prepareSync()` 算计划并把输入留下、确认时 `syncPrepared()` 照它应用（`planId` 指认
   宿主手里那份），`src/operations/sync/tool.ts` 的 `sync_sessions` 走单次调用那条（`runSync()`）。自动推送是同一个

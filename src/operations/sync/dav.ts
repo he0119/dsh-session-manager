@@ -131,6 +131,60 @@ function decodeXml(text: string): string {
     .replace(/&amp;/g, '&')
 }
 
+/** 报错里最多带服务器原话的多少个字（按 Unicode 字符数）。 */
+const REPLY_MAX_CHARS = 160
+
+/** 为了截出那一句原话，失败响应的正文最多读多少字节；剩下的直接丢掉。 */
+const REPLY_MAX_BYTES = 4096
+
+/**
+ * 失败响应正文的开头，压成一行给报错用；没有可说的内容时返回 undefined。
+ *
+ * 为什么要带上它：只有状态码时，"远端目录没建"与"请求根本没到 WebDAV 服务器"长得一模一样，都是
+ * `PUT … 返回 404 Not Found`。后者的典型情形是域名还解析到旧地址、被另一台反向代理接住，那台机器的
+ * 原话（例如 `没有这个站点：webdav.example.com`）一眼就能说清请求落到了哪里。
+ *
+ * 只读前 `REPLY_MAX_BYTES` 字节：错误页可能是一整份 HTML，不值得为一句话把它读完。HTML 标签去掉、
+ * 控制字符换成空格、连续空白压成一个；与状态说明（`Not Found`）完全相同的话不再重复一遍。
+ * @param response 一次非成功的响应（读完后正文就被消费掉了）。
+ * @returns 至多 `REPLY_MAX_CHARS` 个字的一行；超出时以 `…` 结尾。
+ */
+export async function replySnippet(response: Response): Promise<string | undefined> {
+  const body = response.body
+  if (body === null) return undefined
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < REPLY_MAX_BYTES) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      size += value.byteLength
+    }
+  } catch {
+    // 正文读到一半断了：报错照样能用状态码说清，不为这一句话再抛一层。
+    return undefined
+  } finally {
+    reader.cancel().catch(() => undefined)
+  }
+  const raw = new TextDecoder('utf-8').decode(Buffer.concat(chunks).subarray(0, REPLY_MAX_BYTES))
+  const text = decodeXml(
+    raw
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]*>/g, ' '),
+  )
+    // 截在多字节字符中间时解码出的替换符、以及换行与其它控制字符，都不该进一行报错。
+    .replace(/[\p{Cc}\uFFFD]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (text === '') return undefined
+  const plain = text.toLowerCase()
+  const statusText = response.statusText.trim().toLowerCase()
+  if (plain === statusText || plain === `${response.status} ${statusText}`) return undefined
+  const chars = Array.from(text)
+  return chars.length <= REPLY_MAX_CHARS ? text : `${chars.slice(0, REPLY_MAX_CHARS).join('').trimEnd()}…`
+}
 /**
  * href → 解码后的路径。
  *
@@ -239,6 +293,19 @@ export function createDavClient(options: DavOptions): DavPort {
   }
 
   /**
+   * 一次非成功响应的报错句：方法、地址、状态，再加上服务器原话（有的话，见 `replySnippet()`）。
+   * 读原话会顺带把这次响应的正文消费掉，所以每条失败路径都只调它一次。
+   */
+  async function failureMessage(method: string, path: string, response: Response): Promise<string> {
+    const status = response.statusText === '' ? `${response.status}` : `${response.status} ${response.statusText}`
+    const reply = await replySnippet(response)
+    return `${method} ${urlOf(path)} 返回 ${status}${reply === undefined ? '' : `，服务器回复：${reply}`}`
+  }
+
+  async function failure(method: string, path: string, response: Response): Promise<DavError> {
+    return new DavError(await failureMessage(method, path, response), response.status, method, path)
+  }
+  /**
    * 这一次客户端实例里已经确认存在的集合（相对资源根的前缀）。
    *
    * 为什么要记：`put()` 每次写文件都要把父集合逐层"确保"一遍，于是一次推送里 N 个包就是 2N 次
@@ -259,12 +326,7 @@ export function createDavClient(options: DavOptions): DavPort {
         continue
       }
       if (response.status !== 201 && response.status !== 200 && response.status !== 204) {
-        throw new DavError(
-          `MKCOL ${urlOf(target)} 返回 ${response.status} ${response.statusText}`,
-          response.status,
-          'MKCOL',
-          target,
-        )
+        throw await failure('MKCOL', target, response)
       }
       ensured.add(target)
     }
@@ -283,10 +345,7 @@ export function createDavClient(options: DavOptions): DavPort {
         body: PROPFIND_BODY,
       })
       if (response.status === 207) return { status: 207, text: await response.text() }
-      return {
-        status: response.status,
-        detail: `PROPFIND ${urlOf(path)} 返回 ${response.status} ${response.statusText}`,
-      }
+      return { status: response.status, detail: await failureMessage('PROPFIND', path, response) }
     } catch (error) {
       return { status: 0, detail: error instanceof Error ? error.message : String(error) }
     }
@@ -341,12 +400,7 @@ export function createDavClient(options: DavOptions): DavPort {
       })
       if (response.status === 404) return []
       if (response.status !== 207) {
-        throw new DavError(
-          `PROPFIND ${urlOf(collection)} 返回 ${response.status} ${response.statusText}`,
-          response.status,
-          'PROPFIND',
-          collection,
-        )
+        throw await failure('PROPFIND', collection, response)
       }
       const relative = joinPath(collection)
       return parseMultiStatus(await response.text(), {
@@ -358,12 +412,7 @@ export function createDavClient(options: DavOptions): DavPort {
     async get(path: string, options: DavGetOptions = {}): Promise<Buffer> {
       const response = await request('GET', path)
       if (response.status !== 200) {
-        throw new DavError(
-          `GET ${urlOf(path)} 返回 ${response.status} ${response.statusText}`,
-          response.status,
-          'GET',
-          path,
-        )
+        throw await failure('GET', path, response)
       }
       const maxBytes = options.maxBytes
       if (maxBytes !== undefined) {
@@ -398,12 +447,7 @@ export function createDavClient(options: DavOptions): DavPort {
         headers: { 'content-type': 'application/octet-stream' },
       })
       if (response.status !== 200 && response.status !== 201 && response.status !== 204) {
-        throw new DavError(
-          `PUT ${urlOf(path)} 返回 ${response.status} ${response.statusText}`,
-          response.status,
-          'PUT',
-          path,
-        )
+        throw await failure('PUT', path, response)
       }
     },
 
@@ -418,12 +462,7 @@ export function createDavClient(options: DavOptions): DavPort {
       ) {
         return
       }
-      throw new DavError(
-        `DELETE ${urlOf(path)} 返回 ${response.status} ${response.statusText}`,
-        response.status,
-        'DELETE',
-        path,
-      )
+      throw await failure('DELETE', path, response)
     },
 
     ensure,
