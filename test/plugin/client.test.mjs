@@ -1486,16 +1486,9 @@ test('会话库读取失败在弹窗中显示，已有操作窗口时先等它�
   }
 })
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+test('凭据服务按冒号键名声明：0.4 里点号写法只是暂时兼容', { skip }, () => {
+  const { injectedServices } = mount()
+  const names = injectedServices.flatMap(({ dependencies }) => [...dependencies])
+  assert.ok(names.includes('remote:credentials'), JSON.stringify(names))
+  assert.deepEqual(names.filter((name) => name.includes('.')), [])
+})

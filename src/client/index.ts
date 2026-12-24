@@ -221,9 +221,9 @@ export function apply(ctx: ClientContext): void {
 
   // 凭据服务（`remote.credentials`，宿主 Remote 面的一员）同样是可选依赖：宿主没装凭据提供方
   // （例如没有 `dsh-credentials-local` 的 profile）时，同步表单要说明"密码只能走环境变量"，而不是
-  // 让整页装不上。两个依赖名都声明：命名空间服务挂在 `remote` 下面，官方客户端插件也是这么写的。
+  // 让整页装不上。两个依赖名都声明，官方客户端插件也是这么写的；服务键名用冒号，属性访问仍用点号。
   ctx.inject<{ remote?: { credentials?: CredentialsApi } }>(
-    ['remote', 'remote.credentials'],
+    ['remote', 'remote:credentials'],
     (scoped) => {
       const namespace = scoped.remote?.credentials
       if (namespace === undefined) return undefined

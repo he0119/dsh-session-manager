@@ -8,7 +8,7 @@
  * `describe`）——**没有任何一条读路径会返回值**，所以界面上那个输入框永远是空的。
  *
  * 服务只能在声明过 `inject` 的 fiber 里取，而设置页组件是外壳渲染的、手上没有那个 fiber：所以由插件
- * 入口（[index.ts](./index.ts)）用 `ctx.inject(['remote', 'remote.credentials'], …)` 收进这里，
+ * 入口（[index.ts](./index.ts)）用 `ctx.inject(['remote', 'remote:credentials'], …)` 收进这里，
  * 组件在渲染/提交时取用（与 [directory.ts](./directory.ts) 收宿主目录选择器同一套做法）。
  *
  * 与那一处一样，这层只留**结构**：不 import 宿主客户端包的类型，形状由本文件描述，运行期成立与否
