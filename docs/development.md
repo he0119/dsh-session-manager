@@ -137,7 +137,7 @@ test/                      测试（`pnpm test` 带 --test-isolation=none，在�
 ├─ shared/                 与 src/shared 对应（含 log/ library/ host/）
 ├─ operations/             与 src/operations 对应，一个操作一个目录
 ├─ client/                 浏览器半侧的纯逻辑（shared/logic/ 与 operations/）
-└─ fixtures/               共用的测试数据与假服务：DAV 假服务、附件库、sandbox()
+└─ fixtures/               共用的测试数据与假服务：DAV 假服务、附件库、注册表、sandbox()
 docs/                      本目录（formats.md 是磁盘上的格式、design.md 是界面与样式的规格入口）
 AGENTS.md                  给 AI 助手与贡献者的协作约定（提交信息标准、验证清单、界面硬约束）
 tsdown.config.ts           三份构建配置：host（lib/index.js）、types（lib/types/*.d.ts）、client（lib/client.js，
@@ -179,9 +179,9 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | `src/shared/paths.ts` | `encodeSegment()`、代次文件名、会话目录/日志路径 | 无 |
 | `src/shared/plugin-paths.ts` | 插件自己的目录：`dshHome()`（`$DSH_HOME`，缺席退到 `~/.dsh`）、`resolvePaths()`（会话库 / 注册表 / 备份根，三个都是对外默认值）、旧默认备份根的一次性整体搬迁 `adoptLegacyBackupRoot()` | 无 |
 | `src/shared/project-key.ts` | 逐字符复刻宿主 `projectKey()` + 有损碰撞检测 | 无 |
-| `src/shared/canonical-path.ts` | 目标目录的规范拼写（`canonicalDir()`：宿主存工作区 `path` 与会话 `cwd` 用的同一个 realpath），应用那条路上唯一的归一入口；`canonicalDirIfExists()` 是它的"解析不出来就是结论"版本（宿主建成员索引用的那一支） | 无 |
-| `src/shared/registry.ts` | 注册表启动不变式校验、`reHome()`、原子写入磁盘 | 无 |
-| `src/shared/accounting.ts` | 「这条会话被哪个工作区**认领**」的唯一一份判据（宿主 `Workspace.sessionIds` 的标准：登记过 **且** header 的 cwd 归一到那条记录的 `path`）；`/state` 与迁移计划都读它 | 无 |
+| `src/shared/canonical-path.ts` | 目标目录的规范拼写（`canonicalDir()`：宿主存工作区目录用的同一个 realpath），应用那条路上唯一的归一入口；`canonicalDirIfExists()` 是它的"解析不出来就是结论"版本（`/state` 据此标出目录已经不在的工作区） | 无 |
+| `src/shared/registry.ts` | 注册表启动不变式校验、主目录读取（`mainDirectoryOf()` / `workspaceStartingIn()`）、版本 2 换成版本 3（`upgradeRegistry()`）、`reHome()`、原子写入磁盘 | 无 |
+| `src/shared/accounting.ts` | 「这条会话被哪个工作区**认领**」的唯一一份判据（宿主 `Workspace.sessionIds` 的标准：登记过 **且** 库里真有这条会话）；`/state` 与迁移计划都读它 | 无 |
 | `src/shared/visibility.ts` | 侧边栏可见性与「未分组」判据：子智能体 / 空白 / 已归档三条理由（候选与界面共用一份）、`isUngrouped()`＝没认领（`accounting.ts`）**且** 会显示 | 无 |
 | `src/shared/family.ts` | **族**的展开（点名一条会话 → 它自己 + 全部子智能体后代）与「单独点名的子智能体」判据（`loneSubagents()`），删除 / 迁移 / 归档 / 导出共用 | 无 |
 | `src/shared/repo.ts` | 跨机器的项目身份：git remote 规范化（`host/owner/repo`，去掉 `.git` 与凭据、端口进身份）与"这条目录属于哪个仓库"（仓库根 + 仓库内相对路径）；跑 git 的入口可注入。`createRepoLookup()` 是界面读身份那条路（进程内缓存：一个目录只问一次 git，`/state` 是热路径） | 无 |

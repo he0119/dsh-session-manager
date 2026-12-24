@@ -16,7 +16,7 @@ import { createDavClient, type DavPort } from '../../../src/operations/sync/dav.
 import { scanAllAsync, type DiscoveredSession } from '../../../src/shared/library/discovery.ts'
 import { sessionDir } from '../../../src/shared/paths.ts'
 import { projectKey } from '../../../src/shared/project-key.ts'
-import { readRegistry, writeRegistryAtomic } from '../../../src/shared/registry.ts'
+import { mainDirectoryOf, workspaceStartingIn, readRegistry, writeRegistryAtomic } from '../../../src/shared/registry.ts'
 import {
   SYNC_INDEX_FILE,
   SYNC_INDEX_UNIT,
@@ -66,6 +66,7 @@ import { attachmentEvent, attachmentIdOf, assistantSourceEvent, makeAttachmentSt
 import { BUNDLE_MIN_FORMAT_VERSION, buildBundle, readBundle } from '../../../src/operations/transfer/transfer.ts'
 import { putRemoteSession, startDavFixture, type DavFixture } from '../../fixtures/dav-fixture.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 const SANDBOX = sandboxDir('sync')
@@ -89,9 +90,9 @@ function makeMachine(name: string): Machine {
   mkdirSync(sessionsRoot, { recursive: true })
   const registryPath = join(base, 'workspace.json')
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: { workspaces: {} },
+    tables: { workspaces: {}, environments: {} },
   }
   writeRegistryAtomic(registryPath, registry)
   return { base, cwd, sessionsRoot, registryPath }
@@ -306,13 +307,8 @@ function readHeader(machine: Machine, cwd: string, id: string): SessionHeader {
 function registerWorkspace(machine: Machine, path: string): void {
   const registry = readRegistry(machine.registryPath)
   const id = 'ws-1'
-  registry.tables.workspaces[id] = {
-    path,
-    title: 'proj',
-    sessionIds: [],
-    createdAt: new Date(1000).toISOString(),
-    updatedAt: new Date(1000).toISOString(),
-  }
+  const at = new Date(1000).toISOString()
+  registry.tables = workspaceTables({ [id]: { path, title: 'proj', sessionIds: [], createdAt: at, updatedAt: at } })
   registry.global.workspaceIds = [id]
   writeRegistryAtomic(machine.registryPath, registry)
 }
@@ -857,7 +853,7 @@ test('sync：端到端——A 推送、B 拉取，cwd 改写成 B 的路径且�
     const hostPort: NonNullable<SyncDeps['hostRegistry']> = () => ({
       refreshIndex: async () => {
         const written = readRegistry(b.registryPath)
-        const record = Object.values(written.tables.workspaces).find((item) => item.path === b.cwd)
+        const record = written.tables.workspaces[workspaceStartingIn(written, b.cwd) ?? '']
         reloads.push([...(record?.sessionIds ?? [])].sort().join(','))
       },
       ensureWorkspace: async (path: string) => {
@@ -908,7 +904,7 @@ test('sync：端到端——A 推送、B 拉取，cwd 改写成 B 的路径且�
 
     // 注册表：B 上新建了指向本机路径的工作区，拉取来的会话登记在里面
     const registry = readRegistry(b.registryPath)
-    const record = Object.values(registry.tables.workspaces).find((item) => item.path === b.cwd)
+    const record = registry.tables.workspaces[workspaceStartingIn(registry, b.cwd) ?? '']
     assert.ok(record, 'B 上应当登记了目标工作区')
     assert.deepEqual([...record.sessionIds].sort(), ['s1', 's2'])
     assert.equal(registry.global.workspaceIds.length, 1)
@@ -1452,9 +1448,16 @@ test('sync：端到端——各自写过时以更新的那份为准，两台机�
     assert.deepEqual(aPlan.plan.pullIds, [])
     await syncMachine(a, dav, aConfig, { apply: true, sessionMeta: aMeta })
 
+    // b 上的人把这条会话归到了另一个目录的工作区（0.4 起归属与目录无关）：覆盖换的是内容，归属不能变。
+    const owned = readRegistry(b.registryPath)
+    owned.global.workspaceIds = ['ws-other']
+    owned.tables = workspaceTables({ 'ws-other': { path: b.base, title: 'other', sessionIds: ['s1'], createdAt: 'x', updatedAt: 'x' } })
+    writeRegistryAtomic(b.registryPath, owned)
+
     // b 再同步：两台各贡献一份、没有领先关系 → 活动时间更晚的那份赢 → 换成本机那份，旧的那份进备份
     const bAdopt = await syncMachine(b, dav, bConfig, { apply: true, sessionMeta: bMeta })
     assert.deepEqual(bAdopt.replaced, ['s1'])
+    assert.deepEqual(readRegistry(b.registryPath), owned, '注册表一个字都不该动')
     const library = await readRemoteLibrary(dav, settings(a, { machineId: 'robot-a' }))
     assert.equal(library.entries.get('s1')?.machine, 'robot-a', '联集取活动时间更晚的那份')
     assert.deepEqual(
@@ -1810,9 +1813,10 @@ test('sync：端到端——目标目录先归一，同一个目录不会多出�
     const outcome = await syncMachine(b, dav, { ...config, machineId: 'robot-b' }, { apply: true, git: gitB })
     assert.deepEqual(outcome.pulled, ['s1'])
 
-    const records = Object.entries(readRegistry(b.registryPath).tables.workspaces)
+    const registry = readRegistry(b.registryPath)
+    const records = Object.entries(registry.tables.workspaces)
     assert.equal(records.length, 1, '复用已有的那条工作区，而不是凭另一种拼写新建一条')
-    assert.equal(records[0]?.[1].path, b.cwd, '注册表里的 path 是宿主会存的那个字符串')
+    assert.equal(mainDirectoryOf(registry, records[0]![0]), b.cwd, '注册表里的主目录 是宿主会存的那个字符串')
     assert.deepEqual(records[0]?.[1].sessionIds, ['s1'], '会话登记在那条已有的记录上')
     assert.equal(readHeader(b, b.cwd, 's1').cwd, b.cwd, '应用那条会话的 header 也是同一个字符串')
   } finally {

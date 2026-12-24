@@ -23,10 +23,17 @@ import { describeMigrationPreview, describeMigrationRun } from '../../../src/ope
 import { scanAllAsync } from '../../../src/shared/library/discovery.ts'
 import { createBackup, readManifest } from '../../../src/shared/journal.ts'
 import { sessionDir } from '../../../src/shared/paths.ts'
-import { writeRegistryAtomic, readRegistry } from '../../../src/shared/registry.ts'
+import {
+  workspaceStartingIn,
+  writeRegistryAtomic,
+  readRegistry,
+  mainDirectoryOf,
+  validateRegistry,
+} from '../../../src/shared/registry.ts'
 import type { DecodeAll, HostRegistryPort, SessionHeader, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -74,19 +81,17 @@ function makeSandbox(name: string, ids: readonly string[] = ['session-migrate-1'
 
   const registryPath = join(base, 'workspace.json')
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-from'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-from': {
-          path: FROM,
-          title: 'from',
-          sessionIds: [...ids],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
+    tables: workspaceTables({
+      'ws-from': {
+        path: FROM,
+        title: 'from',
+        sessionIds: [...ids],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
       },
-    },
+    }),
   }
   writeRegistryAtomic(registryPath, registry)
 
@@ -445,11 +450,11 @@ test('宿主没接住时把这次算好的注册表写回文件（它自己那�
   assert.match(describeMigrationRun(run), /注册表已按这次的结果重新写回磁盘/)
   // 磁盘上留下的必须是这次的结果：目标工作区认下了那条会话，源工作区那条记录没了。
   const after = readRegistry(sb.deps.registryPath)
-  const target = Object.values(after.tables.workspaces).find((record) => record.path === TO)
+  const target = after.tables.workspaces[workspaceStartingIn(after, TO) ?? '']
   assert.deepEqual(target?.sessionIds, [sb.sessionId])
   assert.equal(
-    Object.values(after.tables.workspaces).some((record) => record.path === FROM),
-    false,
+    workspaceStartingIn(after, FROM),
+    undefined,
     '源工作区被摘空后应删掉',
   )
   // 复核是拿"改动前的备份"与"现在磁盘上那份"比的：写回来了它就该通过——不写回来正是用户撞上的那次 500。
@@ -460,8 +465,8 @@ test('宿主没接住时把这次算好的注册表写回文件（它自己那�
 
 /**
  * 一个"像真宿主"的端口：它按**内存里那份**整份写入磁盘（`dsh-storage-json` 的单单元契约），并且只认
- * `known` 里的会话（盘上早就没有的那些它认不出来，`attachSession()` 会回绝——真实宿主拿 header 缓存
- * 校验 cwd，同样回绝）。
+ * `known` 里的会话（盘上早就没有的那些它认不出来，`attachSession()` 会回绝——真实宿主读不到
+ * 它的 header，同样回绝）。
  */
 function memoryHost(options: {
   registryPath: string
@@ -480,16 +485,12 @@ function memoryHost(options: {
         refreshes += 1
       },
       ensureWorkspace: async (path, title) => {
-        const found = Object.entries(options.memory.tables.workspaces).find(([, record]) => record.path === path)
-        if (found !== undefined) return found[0]
+        const found = workspaceStartingIn(options.memory, path)
+        if (found !== undefined) return found
         const id = `ws-host-${Object.keys(options.memory.tables.workspaces).length}`
-        options.memory.tables.workspaces[id] = {
-          path,
-          title: title ?? path,
-          sessionIds: [],
-          createdAt: stamp,
-          updatedAt: stamp,
-        }
+        const made = workspaceTables({ [id]: { path, title: title ?? path, sessionIds: [], createdAt: stamp, updatedAt: stamp } })
+        Object.assign(options.memory.tables.workspaces, made.workspaces)
+        Object.assign(options.memory.tables.environments, made.environments)
         options.memory.global.workspaceIds.push(id)
         // 真实宿主：新建工作区那一步它按内存里那份整份写入磁盘，插件写好的文件当场被盖。
         persist()
@@ -499,6 +500,12 @@ function memoryHost(options: {
         if (!options.known.has(sessionId)) throw new Error(`假宿主不认这条会话 ${sessionId}`)
         const record = options.memory.tables.workspaces[workspaceId]
         if (record === undefined) throw new Error(`假宿主没有这块工作区 ${workspaceId}`)
+        // 真宿主：还属于别的工作区就抛 WorkspaceSessionOwnedError，什么都不写。
+        for (const [ownerId, other] of Object.entries(options.memory.tables.workspaces)) {
+          if (ownerId !== workspaceId && other.sessionIds.includes(sessionId)) {
+            throw new Error(`cannot attach session '${sessionId}': workspace '${ownerId}' already accounts it`)
+          }
+        }
         if (!record.sessionIds.includes(sessionId)) record.sessionIds.push(sessionId)
         attached.push({ workspaceId, sessionId })
         persist()
@@ -510,7 +517,9 @@ function memoryHost(options: {
       },
       members: async (workspaceId) => [...(options.memory.tables.workspaces[workspaceId]?.sessionIds ?? [])],
       removeWorkspace: async (workspaceId) => {
+        const environmentId = options.memory.tables.workspaces[workspaceId]?.defaultEnvironmentId
         delete options.memory.tables.workspaces[workspaceId]
+        if (environmentId !== undefined) delete options.memory.tables.environments[environmentId]
         options.memory.global.workspaceIds = options.memory.global.workspaceIds.filter((id) => id !== workspaceId)
         persist()
       },
@@ -523,13 +532,17 @@ function addStranger(sb: Sandbox, workspaceId: string, path: string, sessionId: 
   mkdirSync(path, { recursive: true })
   const registry = readRegistry(sb.deps.registryPath)
   registry.global.workspaceIds.push(workspaceId)
-  registry.tables.workspaces[workspaceId] = {
-    path,
-    title: 'other',
-    sessionIds: [sessionId],
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  }
+  const made = workspaceTables({
+    [workspaceId]: {
+      path,
+      title: 'other',
+      sessionIds: [sessionId],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  })
+  Object.assign(registry.tables.workspaces, made.workspaces)
+  Object.assign(registry.tables.environments, made.environments)
   writeRegistryAtomic(sb.deps.registryPath, registry)
   return registry
 }
@@ -591,5 +604,67 @@ test('宿主不认的悬空登记只报出来，不写回文件', async () => {
     run.problems.some((problem) => problem.includes(ghost)),
     `复核应当点名这条：${run.problems.join('; ')}`,
   )
+  rmSync(sb.base, { recursive: true, force: true })
+})
+
+test('执行：请宿主补检查点时带上目标工作区的环境 id（宿主新建的工作区认宿主分配的那个）', async () => {
+  const sb = makeSandbox('migrate-environment')
+  const memory = readRegistry(sb.deps.registryPath)
+  const host = memoryHost({ registryPath: sb.deps.registryPath, memory, known: new Set(sb.ids) })
+  const warmed: Array<[string, string | undefined]> = []
+  const run = await runMigration(
+    {
+      ...sb.deps,
+      hostRegistry: () => host.port,
+      hostCheckpoints: () => ({ warm: async (id, environmentId) => void warmed.push([id, environmentId]) }),
+    },
+    req(sb),
+    { apply: true },
+  )
+  assert.equal(run.effect?.kind, 'applied', run.effect?.error)
+  const after = readRegistry(sb.deps.registryPath)
+  const environmentId = after.tables.workspaces[workspaceStartingIn(after, TO)!]!.defaultEnvironmentId
+  assert.deepEqual(warmed, [[sb.sessionId, environmentId]])
+  rmSync(sb.base, { recursive: true, force: true })
+})
+
+/** 把一份备份里的注册表换成 0.3 写下的样子（版本 2：目录直接在工作区记录上）。 */
+function downgradeBackup(backupDir: string, version = 2): void {
+  const path = join(backupDir, 'registry.json')
+  const registry = readRegistry(path)
+  const workspaces = Object.fromEntries(
+    Object.entries(registry.tables.workspaces).map(([id, { defaultEnvironmentId: _dropped, ...record }]) => [
+      id,
+      { path: mainDirectoryOf(registry, id), ...record },
+    ]),
+  )
+  writeFileSync(path, JSON.stringify({ ...registry, unit: { name: 'workspace', version }, tables: { workspaces } }))
+}
+
+test('回滚 0.3 时做的备份：注册表换成版本 3 再写回，不把版本 2 写到宿主上', async () => {
+  const sb = makeSandbox('migrate-rollback-v2')
+  const run = await runMigration(sb.deps, req(sb), { apply: true })
+  downgradeBackup(run.backupDir!)
+
+  const outcome = await rollbackMigration(sb.deps, { backupDir: run.backupDir! })
+  assert.equal(outcome.registryRestored, true)
+  const raw = JSON.parse(readFileSync(sb.deps.registryPath, 'utf8')) as WorkspaceRegistryState
+  assert.equal(raw.unit?.version, 3)
+  assert.deepEqual(validateRegistry(raw).problems, [])
+  assert.equal(mainDirectoryOf(raw, 'ws-from'), FROM)
+  assert.deepEqual(raw.tables.workspaces['ws-from']?.sessionIds, sb.ids)
+  assert.equal(existsSync(sessionDir(sb.deps.sessionsRoot, FROM, sb.sessionId)), true)
+  rmSync(sb.base, { recursive: true, force: true })
+})
+
+test('回滚：备份里的注册表版本不认得就拒绝，会话一条都不搬', async () => {
+  const sb = makeSandbox('migrate-rollback-unknown')
+  const run = await runMigration(sb.deps, req(sb), { apply: true })
+  downgradeBackup(run.backupDir!, 9)
+  const before = readFileSync(sb.deps.registryPath, 'utf8')
+
+  await assert.rejects(rollbackMigration(sb.deps, { backupDir: run.backupDir! }), /不认识的 workspace 注册表版本 9/)
+  assert.equal(existsSync(sessionDir(sb.deps.sessionsRoot, TO, sb.sessionId)), true, '拒绝必须发生在搬目录之前')
+  assert.equal(readFileSync(sb.deps.registryPath, 'utf8'), before)
   rmSync(sb.base, { recursive: true, force: true })
 })

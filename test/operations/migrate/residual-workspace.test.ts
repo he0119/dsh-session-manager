@@ -14,15 +14,15 @@ import test from 'node:test'
 
 import { decompress } from 'fzstd'
 
-import { canonicalDirIfExists } from '../../../src/shared/canonical-path.ts'
 import { scanAllAsync } from '../../../src/shared/library/discovery.ts'
 import { runMigration, type MigrateDeps } from '../../../src/operations/migrate/migrate.ts'
 import { describeMigrationPreview, describeMigrationRun } from '../../../src/operations/migrate/report.ts'
 import { encodeSegment, projectionCacheDir, sessionDir } from '../../../src/shared/paths.ts'
-import { readRegistry, writeRegistryAtomic } from '../../../src/shared/registry.ts'
+import { mainDirectoryOf, readRegistry, writeRegistryAtomic } from '../../../src/shared/registry.ts'
 import type { DecodeAll, SessionHeader, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -98,46 +98,43 @@ function makeFixture(
   if (options.dangling !== false) registered.push('session-ghost')
 
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: {
       initialized: true,
       workspaceIds: ['ws-from', 'ws-to'],
       archivedSessionIds: archivedId === undefined ? [] : [archivedId],
       pinnedSessionIds: [],
     },
-    tables: {
-      workspaces: {
-        'ws-from': {
-          path: from,
-          title: 'source-workspace',
-          sessionIds: [...registered],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
-        'ws-to': {
-          path: to,
-          title: 'target-workspace',
-          sessionIds: [],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
+    tables: workspaceTables({
+      'ws-from': {
+        path: from,
+        title: 'source-workspace',
+        sessionIds: [...registered],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
       },
-    },
+      'ws-to': {
+        path: to,
+        title: 'target-workspace',
+        sessionIds: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    }),
   }
   writeRegistryAtomic(registryPath, registry)
 
   /*
    * 假宿主：内存里一份记录 + 一张"这条会话现在住在哪"的索引。
    *
-   * 索引在 `refreshIndex()` 时按磁盘重建（真宿主启动时做的两步之一），`sessionPath()` 查不到就返回
-   * undefined——**悬空登记因此在宿主那边根本不算成员**，与真宿主一致。
+   * 索引在 `refreshIndex()` 时按磁盘重建（真宿主启动时做的两步之一），不在索引里的会话**根本不算成员**
+   * ——悬空登记因此被滤掉，与真宿主一致。
    */
   const records = new Map<string, { id: string; path: string; sessionIds: string[] }>()
   for (const [id, record] of Object.entries(registry.tables.workspaces)) {
-    records.set(id, { id, path: record.path, sessionIds: [...record.sessionIds] })
+    records.set(id, { id, path: mainDirectoryOf(registry, id)!, sessionIds: [...record.sessionIds] })
   }
-  let index = new Map<string, string | undefined>()
-  const sessionPath = (sessionId: string): string | undefined => index.get(sessionId)
+  let index = new Set<string>()
   const calls: string[] = []
 
   const deps: MigrateDeps = {
@@ -147,12 +144,7 @@ function makeFixture(
     decodeAll,
     hostRegistry: () => ({
       refreshIndex: async () => {
-        index = new Map(
-          (await scanAllAsync(root, decodeAll)).map((session) => [
-            session.id,
-            session.cwd === undefined ? undefined : canonicalDirIfExists(session.cwd),
-          ]),
-        )
+        index = new Set((await scanAllAsync(root, decodeAll)).map((session) => session.id))
       },
       ensureWorkspace: async (path) => {
         calls.push(`ensure ${path}`)
@@ -165,9 +157,13 @@ function makeFixture(
         calls.push(`attach ${sessionId}`)
         const record = records.get(workspaceId)
         if (record === undefined) throw new Error(`假宿主不认这块工作区 ${workspaceId}`)
-        const cwd = sessionPath(sessionId)
-        // 真宿主就是拿索引里那份 header 校验的：对不上就一口回绝（活会话正是栽在这一步）。
-        if (cwd !== record.path) throw new Error(`attach refused: its cwd resolves to '${String(cwd)}'`)
+        if (!index.has(sessionId)) throw new Error(`attach refused: no stored session '${sessionId}'`)
+        // 真宿主：还属于别的工作区就抛 WorkspaceSessionOwnedError，什么都不写。
+        for (const other of records.values()) {
+          if (other !== record && other.sessionIds.includes(sessionId)) {
+            throw new Error(`cannot attach session '${sessionId}': workspace '${other.id}' already accounts it`)
+          }
+        }
         if (!record.sessionIds.includes(sessionId)) record.sessionIds = [sessionId, ...record.sessionIds]
       },
       detachSession: async (workspaceId, sessionId) => {
@@ -176,7 +172,7 @@ function makeFixture(
         if (record !== undefined) record.sessionIds = record.sessionIds.filter((id) => id !== sessionId)
       },
       members: async (workspaceId) =>
-        (records.get(workspaceId)?.sessionIds ?? []).filter((id) => sessionPath(id) === records.get(workspaceId)?.path),
+        (records.get(workspaceId)?.sessionIds ?? []).filter((id) => index.has(id)),
       removeWorkspace: async (workspaceId) => {
         calls.push(`remove ${workspaceId}`)
         records.delete(workspaceId)
@@ -193,7 +189,7 @@ function makeFixture(
     deps,
     calls,
     hostMembers: (workspaceId) =>
-      (records.get(workspaceId)?.sessionIds ?? []).filter((id) => sessionPath(id) === records.get(workspaceId)?.path),
+      (records.get(workspaceId)?.sessionIds ?? []).filter((id) => index.has(id)),
   }
 }
 

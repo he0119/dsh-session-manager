@@ -18,16 +18,16 @@ check it from the status bar.
 
 [中文](README.md) | English
 
-Why a plugin is needed: in DSH, "which workspace a session belongs to" comes from the working
-directory (`cwd`) recorded in the session log. The host has no API to change that field, and it
-rejects a session whose log directory disagrees with its `cwd`. Moving the folder by hand either
-drops the session into Ungrouped, or makes it fail to load with `corrupt session log`. This plugin
+Why a plugin is needed: the directory a session works in comes from the working directory (`cwd`)
+recorded in the session log. The host has no API to change that field, and it rejects a session
+whose log directory disagrees with its `cwd`. Move the project folder by hand and the session still
+points at the old one; move the log by hand and it fails to load with `corrupt session log`. This plugin
 does all of it together — rewrite the `cwd`, move the log directory, make the host accept the new
 grouping — so the sidebar shows the right grouping the moment it finishes.
 
 ## Install
 
-Requires DSH `0.2.3-alpha.3` or newer.
+Requires DSH `0.4.0-alpha.1` or newer.
 
 ```sh
 npx @deepseek-ai/dsh@alpha plugin --profile web add @he0119/dsh-session-manager

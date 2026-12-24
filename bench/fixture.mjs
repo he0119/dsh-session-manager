@@ -133,12 +133,14 @@ async function generate(profileName) {
   // ── 1. 本机会话 ────────────────────────────────────────────────
   const sessions = []
   const registry = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: projects.map((p) => p.id), archivedSessionIds: [] },
-    tables: { workspaces: {} },
+    tables: { workspaces: {}, environments: {} },
   }
   for (const project of projects) {
-    registry.tables.workspaces[project.id] = { id: project.id, path: project.path, title: project.title, sessionIds: [] }
+    const environmentId = `env-${project.id}`
+    registry.tables.workspaces[project.id] = { title: project.title, defaultEnvironmentId: environmentId, sessionIds: [] }
+    registry.tables.environments[environmentId] = { resources: [{ kind: 'dir', path: project.path }] }
   }
 
   for (let i = 0; i < profile.sessions; i++) {

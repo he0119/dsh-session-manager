@@ -9,7 +9,7 @@ import { canonicalDirIfExists } from '../canonical-path.ts'
 import { familyOf, loneSubagents } from '../family.ts'
 import type { DiscoveredSession } from '../library/discovery.ts'
 import type { TitleQuery } from '../log/session-title.ts'
-import { readRegistry, validateRegistry } from '../registry.ts'
+import { mainDirectoryOf, readRegistry, validateRegistry } from '../registry.ts'
 import type { WorkspaceRegistryState } from '../types.ts'
 import { hiddenReason, isUngrouped, type HiddenReason } from '../visibility.ts'
 
@@ -61,6 +61,7 @@ export interface SessionSummary {
 /** 界面要展示的一个工作区。 */
 export interface WorkspaceSummary {
   id: string
+  /** 主目录（它的环境里第一个目录）；几个工作区的主目录可以相同。 */
   path: string
   title: string
   /** 宿主报给界面的那一份成员（**认领**的那些，见 accounting.ts），不是注册表里的登记原样。 */
@@ -154,7 +155,7 @@ export function withSubagents(all: readonly DiscoveredSession[], ids: readonly s
  * 那一组的会话也被标成了「未分组」。
  *
  * "有没有主"那一半读的是 `accounted`（`accounting.ts` 算好的**认领**，不是注册表里的登记原样）：
- * 目录改名 / 删掉之后登记还在、会话却已经不算任何工作区的成员，外壳那边正是这么算的。
+ * 会话删掉之后登记可以还在、却已经不算任何工作区的成员，外壳那边正是这么算的。
  *
  * `hidden` 是外壳侧边栏"会不会显示这条会话"的判据结果（见 visibility.ts）：三份列表各自要看的东西
  * 不同——导出照单全收、迁移只收侧边栏看得见的、管理页要把看不见的原因标出来——所以这里一次算清，
@@ -214,7 +215,7 @@ export function summarizeSessions(
 }
 
 /**
- * 界面要的工作区：`sessionIds` 报**认领**的那些（登记里 cwd 已经对不上的不算成员），与宿主发给渲染层
+ * 界面要的工作区：`sessionIds` 报**认领**的那些（库里已经没有的登记不算成员），与宿主发给渲染层
  * 的那一份同源（见 accounting.ts）——工作区那一行的条数与外壳那一组里的会话因此不会各说各话。
  */
 export function summarizeWorkspaces(
@@ -224,15 +225,17 @@ export function summarizeWorkspaces(
   return (registry?.global.workspaceIds ?? []).flatMap((id) => {
     const record = registry?.tables.workspaces[id]
     if (!record) return []
+    // 环境缺失的注册表宿主根本起不来（`loadRegistry()` 已经报成问题）：这里给空串，不替它编一个目录。
+    const path = (registry && mainDirectoryOf(registry, id)) ?? ''
     return [
       {
         id,
-        path: record.path,
+        path,
         title: record.title,
         sessionIds: record.sessionIds.filter((sessionId) => accounted.get(sessionId) === id),
         // 一次 stat（不存在时是一次失败的 realpath），工作区一多也只是十几下；它挡的是"点了一行必然
         // 报错的候选"。
-        exists: canonicalDirIfExists(record.path) !== undefined,
+        exists: canonicalDirIfExists(path) !== undefined,
       },
     ]
   })

@@ -179,3 +179,18 @@ test('应用：写入磁盘前复验不过就抛，原文件一个字节都不�
 
   rmSync(base, { recursive: true, force: true })
 })
+
+test('应用：environment/change 不是路径，修路径时原样保留', async () => {
+  const root = makeRoot('path-repair-environment')
+  const cwd = '/home/me/repo'
+  const session = writeSession(root, 'session-e', cwd, [FOREIGN_ROOT])
+  const line = JSON.stringify({ type: 'environment/change', seq: 1, time: 20, data: { id: 'env-from-elsewhere' } })
+  const path = session.files[0]!.path
+  writeFileSync(path, Buffer.concat([readFileSync(path), encodeRawFrame(line + '\n')]))
+
+  const plan = await planPathRepair([session], { decodeAll })
+  assert.equal(plan.sessions[0]!.files[0]!.rewritten, 1)
+  await applyPathRepair(plan.sessions, { decodeAll, backupRoot: join(root, '..', 'backups') })
+  assert.equal(decodeAll(readFileSync(path)).split('\n')[2], line)
+  rmSync(sandboxDir('path-repair-environment'), { recursive: true, force: true })
+})

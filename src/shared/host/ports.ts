@@ -77,8 +77,8 @@ interface HostWorkspaceService {
   create(path: string, title?: string): Promise<{ id: string }>
   get(id: string): unknown
   delete(id: string): Promise<boolean>
-  replaceHeaderIndex(headers: readonly unknown[]): Promise<void>
-  indexLiveSessions(): Promise<void>
+  replaceHeaderIndex(headers: readonly unknown[]): void
+  indexLiveSessions(): void
 }
 
 /** 宿主的 `sessionPersistence`：只要"现在磁盘上有哪些会话、各自的 header 是什么"。 */
@@ -131,18 +131,19 @@ export function hostRegistryPort(ctx: unknown): HostRegistryPort | undefined {
     // 跟宿主启动时做的两步一致：先按磁盘重建 header 缓存，再把活着的会话补进索引。
     refreshIndex: async () => {
       const sessions = await persistence.list!.call(persistence)
-      await registry.replaceHeaderIndex!.call(registry, sessions.map((s) => s.header))
-      await registry.indexLiveSessions!.call(registry)
+      // 两步之间不能让出：宿主写工作区记录时会剔掉索引里没有的会话，活着但还没落盘的那些正好缺在中间。
+      registry.replaceHeaderIndex!.call(registry, sessions.map((s) => s.header))
+      registry.indexLiveSessions!.call(registry)
     },
     ensureWorkspace: async (path, title) => {
       const workspace = (await registry.create!.call(registry, path, title)) as { id: string }
       return workspace.id
     },
     // 挂靠是**前插**，而计划是**追加**：挂完再挪到末尾，顺序才跟预览里看到的一致。
-    attachSession: async (workspaceId, sessionId) => {
+    attachSession: async (workspaceId, sessionId, before) => {
       const entity = need(workspaceId)
       await entity.attachSession(sessionId)
-      await entity.insertSessionBefore(sessionId)
+      await entity.insertSessionBefore(sessionId, before)
     },
     // 工作区已经不在了也当成功：摘除本来就幂等，真正的一致性由写入磁盘后的复核盯着。
     detachSession: async (workspaceId, sessionId) => {
@@ -169,8 +170,11 @@ interface HostProjectionCacheWrite {
   write(session: unknown): Promise<void>
 }
 
-/** `ctx.sessionData.open(id, { mode: 'write' })` 交回来的可写会话数据（只用到这两件）。 */
+/** `ctx.sessionData.open(id, { mode: 'write' })` 交回来的可写会话数据（只用到这几件）。 */
 interface HostWritableSessionData {
+  readonly seq: number
+  readEvents(): Promise<ReadonlyArray<{ type: string; data: unknown }>>
+  append(events: readonly unknown[]): void
   flush(): Promise<void>
   close(): Promise<void>
 }
@@ -178,6 +182,25 @@ interface HostWritableSessionData {
 /** 宿主的 `sessionData` 服务：本端口只用到"按写模式打开一条存储会话"。 */
 interface HostSessionDataOpener {
   open(id: string, options: { mode: 'write' }): Promise<HostWritableSessionData>
+}
+
+/**
+ * 让一条打开着的会话改为跟随 `environmentId`（追加一条 `environment/change`，由随后的 flush 落盘）。
+ *
+ * 宿主只看最后一条，而且记过一次就不再自己改：不补这一条，搬走的会话还跟随原来那个工作区的环境，
+ * 每一轮都会拿到旧目录的写权限。必须在 `sessions.prepare()` 之前做——交给会话仓库之后宿主不许再追加。
+ */
+async function followEnvironment(data: HostWritableSessionData, environmentId: string): Promise<void> {
+  const last = (await data.readEvents()).findLast((event) => event.type === 'environment/change')
+  if (last === undefined || (last.data as { id?: unknown } | null)?.id === environmentId) return
+  data.append([
+    Object.freeze({
+      type: 'environment/change',
+      seq: data.seq,
+      time: Date.now(),
+      data: Object.freeze({ id: environmentId }),
+    }),
+  ])
 }
 
 /**
@@ -208,7 +231,7 @@ export function hostCheckpointPort(ctx: unknown): CheckpointWarmPort | undefined
   }
 
   return {
-    warm: async (sessionId) => {
+    warm: async (sessionId, environmentId) => {
       // 已经在宿主内存里：它是活的，状态本来就在，直接照当前状态写一份，不要再打开同一份数据。
       const live = store.get!.call(store, sessionId)
       if (live !== undefined) {
@@ -217,6 +240,7 @@ export function hostCheckpointPort(ctx: unknown): CheckpointWarmPort | undefined
       }
       const data = await sessionData.open!.call(sessionData, sessionId, { mode: 'write' })
       try {
+        if (environmentId !== undefined) await followEnvironment(data, environmentId)
         // `prepare` 还原会话时会补恢复标记；flush 必须在把它交给会话仓库之前，否则标记留在内存里丢掉，
         // 检查点的 seq 就会比日志多一条。
         const session = store.prepare!.call(store, data, { mode: 'restore' })

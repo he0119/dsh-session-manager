@@ -13,6 +13,7 @@ import { loadRegistry, loneSubagentError, withSubagents } from '../../shared/htt
 import { readBody, sendBytes, sendJson, streamResult } from '../../shared/http/respond.ts'
 import { describeWarm, warmCheckpoints } from '../../shared/host/checkpoint-warm.ts'
 import { describeEffect, effectOf, takeEffectOnHost } from '../../shared/host/take-effect.ts'
+import { targetEnvironmentId } from '../../shared/registry.ts'
 import { applyImport, buildBundleAsync, bundleTitlesAsync, planImport, readBundleAsync, type BundleSourceInfo, type ImportOptions, type ImportPlan } from './transfer.ts'
 
 export function transferHandlers(ctx: WebContext): Record<string, Handler> {
@@ -194,7 +195,12 @@ function fileName(count: number, at: Date): string {
          * createdAt，直到被点开一次。这里请宿主自己冷读一遍补上（逐条兜住失败，不影响应用结论，
          * 见 checkpoint-warm.ts）。
          */
-        const warm = await warmCheckpoints(outcome.written, { hostCheckpoints }, report)
+        const warm = await warmCheckpoints(
+          outcome.written,
+          { hostCheckpoints },
+          report,
+          targetEnvironmentId(paths.registryPath, plan.registryChange, effect?.targetId),
+        )
         // 会话真落到本机了：别的页面（以及本页的清单）得重读一次。
         if (outcome.written.length > 0) panelEmit({ type: 'stale', what: 'state' })
         return {

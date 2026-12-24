@@ -15,6 +15,7 @@ import { readRegistry } from '../../../src/shared/registry.ts'
 import type { ArtifactMove, DecodeAll, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -214,14 +215,12 @@ function makeSandbox(name: string): Sandbox {
   const registryPath = join(base, 'dsh', 'storages', 'workspace.json')
   mkdirSync(join(base, 'dsh', 'storages'), { recursive: true })
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-dl', 'ws-temp'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-dl': { path: fromDir, title: 'downloads', sessionIds: ['session-a'], createdAt: 'x', updatedAt: 'x' },
-        'ws-temp': { path: toDir, title: 'temp', sessionIds: [], createdAt: 'x', updatedAt: 'x' },
-      },
-    },
+    tables: workspaceTables({
+      'ws-dl': { path: fromDir, title: 'downloads', sessionIds: ['session-a'], createdAt: 'x', updatedAt: 'x' },
+      'ws-temp': { path: toDir, title: 'temp', sessionIds: [], createdAt: 'x', updatedAt: 'x' },
+    }),
   }
   writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n')
   return { base, root, registryPath, registry, fromDir, toDir, projectDirName, backupRoot: join(base, 'backups') }
@@ -322,14 +321,12 @@ test('集成：勾选跨目录时，每条会话的产物按它自己的来源�
   const registryPath = join(base, 'dsh', 'storages', 'workspace.json')
   mkdirSync(join(base, 'dsh', 'storages'), { recursive: true })
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-a', 'ws-b'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-a': { path: dirA, title: 'downloads', sessionIds: ['session-a'], createdAt: 'x', updatedAt: 'x' },
-        'ws-b': { path: dirB, title: 'notes', sessionIds: ['session-b'], createdAt: 'x', updatedAt: 'x' },
-      },
-    },
+    tables: workspaceTables({
+      'ws-a': { path: dirA, title: 'downloads', sessionIds: ['session-a'], createdAt: 'x', updatedAt: 'x' },
+      'ws-b': { path: dirB, title: 'notes', sessionIds: ['session-b'], createdAt: 'x', updatedAt: 'x' },
+    }),
   }
   writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n')
 

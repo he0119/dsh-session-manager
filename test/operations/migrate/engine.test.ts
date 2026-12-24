@@ -18,6 +18,7 @@ import { readRegistry } from '../../../src/shared/registry.ts'
 import type { DecodeAll, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -85,26 +86,24 @@ function makeSandbox(name: string, options: { unowned?: boolean } = {}): Sandbox
   const registryPath = join(base, 'dsh', 'storages', 'workspace.json')
   mkdirSync(join(base, 'dsh', 'storages'), { recursive: true })
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-downloads', 'ws-temp'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-downloads': {
-          path: fromDir,
-          title: 'downloads',
-          sessionIds: ['session-a', 'session-b'],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
-        'ws-temp': {
-          path: toDir,
-          title: 'temp',
-          sessionIds: ['session-live'],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
+    tables: workspaceTables({
+      'ws-downloads': {
+        path: fromDir,
+        title: 'downloads',
+        sessionIds: ['session-a', 'session-b'],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
       },
-    },
+      'ws-temp': {
+        path: toDir,
+        title: 'temp',
+        sessionIds: ['session-live'],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    }),
   }
   writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n')
 
@@ -255,9 +254,8 @@ test('来源目录已经不在盘上（项目文件夹删了）：勾上那几�
   assert.deepEqual(plan.sessions.map((s) => s.id).sort(), ['session-a', 'session-b'])
   assert.deepEqual(plan.sessionIds, ['session-a', 'session-b'])
   assert.deepEqual(plan.sourceProjectDirs, [join(sb.root, sb.sourceProjectDirName)])
-  // 宿主那边这两条已经不算 ws-downloads 的成员（目录解析不出来 → 侧边栏「未分组」），
-  // 而它们在注册表里还登记着：计划照旧按"从那条记录摘走"处理，源记录摘空后删掉。
-  assert.deepEqual(plan.sessions.map((s) => s.registered), [false, false])
+  // 归属不看目录：目录没了，这两条照旧是 ws-downloads 的成员，搬走后源记录摘空、删掉。
+  assert.deepEqual(plan.sessions.map((s) => s.registered), [true, true])
   assert.deepEqual(plan.registryChange?.movedFrom.map((source) => source.workspaceId), ['ws-downloads'])
   assert.deepEqual(plan.registryChange?.removedSources.map((source) => source.workspaceId), ['ws-downloads'])
   assert.deepEqual(plan.registryChange?.added.sort(), ['session-a', 'session-b'])

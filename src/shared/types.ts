@@ -21,16 +21,34 @@ export interface SessionHeader {
   agentPreset?: string
 }
 
-/** workspace 注册表里的一条记录。 */
+/**
+ * workspace 注册表里的一条记录。
+ *
+ * 记录自己不带目录：目录在它拥有的那个环境里（`defaultEnvironmentId` 指向 `tables.environments`），
+ * 要读主目录走 registry.ts 的 `mainDirectoryOf()`。
+ */
 export interface WorkspaceRecord {
-  path: string
   title: string
+  defaultEnvironmentId: string
   sessionIds: string[]
   createdAt: string
   updatedAt: string
 }
 
-/** `$DSH_HOME/storages/workspace.json` 的领域形态（unit=workspace, version=2）。 */
+/** 环境里的一项资源：本机上的一个目录（宿主目前只有 `dir` 这一种）。 */
+export interface EnvironmentResource {
+  kind: 'dir'
+  path: string
+}
+
+/** 一个环境：有序的目录列表，至少一项，**第一项是主目录**（该工作区的新会话从那里开始）。 */
+export interface EnvironmentRecord {
+  resources: EnvironmentResource[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** `$DSH_HOME/storages/workspace.json` 的领域形态（unit=workspace, version=3）。 */
 export interface WorkspaceRegistryState {
   unit?: { name: string; version: number }
   global: {
@@ -40,7 +58,10 @@ export interface WorkspaceRegistryState {
     pinnedSessionIds?: string[]
     pendingMutation?: unknown
   }
-  tables: { workspaces: Record<string, WorkspaceRecord> }
+  tables: {
+    workspaces: Record<string, WorkspaceRecord>
+    environments: Record<string, EnvironmentRecord>
+  }
 }
 
 /**
@@ -68,8 +89,8 @@ export interface SessionMove {
   targetDir: string
   files: SessionLogFile[]
   /**
-   * 这条会话**被某个工作区认领**吗（判据见 accounting.ts：登记过 **且** header 的 cwd 归一之后就是那条
-   * 记录的 `path`）。它是"本来就在册"的判据——级联带进来的子智能体只有在这一项为真时才跟着改挂。
+   * 这条会话**被某个工作区认领**吗（判据见 accounting.ts：登记过 **且** 库里真有这条会话）。
+   * 它是"本来就在册"的判据——级联带进来的子智能体只有在这一项为真时才跟着改挂。
    */
   registered: boolean
   /**
@@ -110,15 +131,15 @@ export interface ArtifactSkip {
 /**
  * 宿主**攥在内存里**、这次不能搬的会话（判据与理由见 plan.ts 的 `splitLive()`）。
  *
- * 它们既不能被挂到新工作区（宿主拿内存里那份 header 校验 `cwd`，一口回绝），日志也不能被搬走
- * （宿主手里还有写句柄，搬走之后它照样往旧路径写）。所以它们留在原目录、归属不变。
+ * 宿主手里还有它们的写句柄和内存里的旧 header：日志搬走之后它照样往旧路径写，运行中的会话也仍在
+ * 旧目录里干活。所以它们留在原目录、归属不变。
  */
 export interface LiveSkip {
   id: string
   /** 界面认人用的标题（读到才有）。 */
   title?: string
   createdAt: number
-  /** 它现在的 cwd——也是它留在原处的理由（源工作区那条记录还认它）。 */
+  /** 它现在的 cwd——也是它留在原处的理由。 */
   cwd?: string
 }
 
@@ -165,7 +186,7 @@ export interface RelocationPlan {
   /**
    * 这次涉及的来源目录，按每条会话自己的 `cwd` 推出来的项目目录（`projectKey(cwd)`，去重排序）；
    * 它们必须存在（会话日志那一层）。**来源目录本身不必还在盘上**：项目文件夹被删掉之后，日志与
-   * header 里的 `cwd` 都还在（外壳侧边栏把这批会话显示在「未分组」那一组里，那只是标签），
+   * header 里的 `cwd` 都还在，归属也不变，
    * 拿这条旧路径当源照旧能迁到重建后的新目录。
    */
   sourceProjectDirs: string[]
@@ -208,14 +229,15 @@ export interface HostRegistryPort {
   /**
    * 让宿主按磁盘重看一眼（刷新 header 缓存 + 重建活会话索引，跟它启动时做的两步一样）。
    *
-   * **必须在改归属之前**：`attachSession()` 会拿缓存里的 header 校验 `cwd`，缓存还是旧的就会被它
-   * 一口回绝（`its cwd resolves to '<旧路径>'`）。
+   * **必须在改归属之前**：宿主每次写工作区记录都会把索引里没有的会话从成员里剔掉，刚落进库里的
+   * 会话不先进索引就挂不住；它发给界面的 header 也还是旧 cwd。
    */
   refreshIndex(): Promise<void>
   /** 复用或新建目标工作区；返回它的 id（同一条路径重复调用返回同一个工作区）。 */
   ensureWorkspace(path: string, title?: string): Promise<string>
-  /** 把会话挂到该工作区**末尾**（按调用顺序追加，与计划里的顺序一致）。 */
-  attachSession(workspaceId: string, sessionId: string): Promise<void>
+  /** 把会话挂到该工作区**末尾**（按调用顺序追加，与计划里的顺序一致）；给了 `before` 就插到它前面。
+   *  这条会话还属于别的工作区时宿主会拒绝，要先摘。 */
+  attachSession(workspaceId: string, sessionId: string, before?: string): Promise<void>
   /** 把会话从该工作区摘除。 */
   detachSession(workspaceId: string, sessionId: string): Promise<void>
   /** 该工作区当前的会话 id（顺序即显示顺序）。 */
@@ -254,7 +276,7 @@ export interface EffectOutcome {
   /**
    * 该要回来、但宿主不认的那些归属（通常是盘上早就没有这条会话的悬空登记）。
    *
-   * 这一类**不硬写回文件**：宿主不认它们是有理由的（header 的 cwd 对不上记录里的 path），写回去
+   * 这一类**不硬写回文件**：宿主不认它们是有理由的（库里没有这条会话），写回去
    * 只会让它下次写入磁盘再抹一次。如实报出来，让用户知道这几条只在计划里。
    */
   membershipsUnrecognized?: string[]
@@ -279,11 +301,14 @@ export interface EffectOutcome {
  */
 export interface CheckpointWarmPort {
   /**
-   * 让宿主对**一条已存会话**冷读一遍日志、把折叠结果写成检查点（不建活会话、不动日志）。
+   * 让宿主对**一条已存会话**冷读一遍日志、把折叠结果写成检查点（不建活会话）。
+   *
+   * 给了 `environmentId` 时顺带让会话改为跟随它：日志里已经记过环境（`environment/change`）、而且不是
+   * 这一个，就在末尾追加一条。没记过的不动——宿主在它下一轮开始时自己会记。
    *
    * 失败时抛错：调用方逐条兜住——应用已经成功，这里补的是宿主那份派生数据。
    */
-  warm(sessionId: string): Promise<void>
+  warm(sessionId: string, environmentId?: string): Promise<void>
 }
 
 /** 一次应用之后"请宿主补检查点"的结果（见 checkpoint-warm.ts 的 `warmCheckpoints()`）。 */

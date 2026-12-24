@@ -2,21 +2,56 @@
 //
 // 宿主的 WorkspaceRegistry 在启动时会校验已存状态，以下任一情况都让**启动直接报错**
 // （不是静默降级，所以插件必须自己先守住）：
-//   - 两个 workspace 记录 path 相同
 //   - 同一个 sessionId 出现在多个 workspace 的注册表里
 //   - global.workspaceIds 有重复
 //   - global.workspaceIds 的集合 != tables.workspaces 的键集合（顺序漂移）
+//   - 工作区指向的环境不存在，或两个工作区指向同一个环境
 //
-// 领域形态（unit=workspace, version=2）：
-//   global: { initialized, workspaceIds[], archivedSessionIds[], pendingMutation? }
-//   tables: { workspaces: { [id]: { path, title, sessionIds[], createdAt, updatedAt } } }
+// 两个工作区的主目录相同**不是**错误：宿主允许，「这个目录的工作区」取顺序里的第一个。
+// 没有工作区指向的环境也不是错误，宿主下次启动会自己删掉它；但插件自己建 / 删工作区时必须连环境
+// 一起建 / 删，不留这种半截记录。
+//
+// 领域形态（unit=workspace, version=3）：
+//   global: { initialized, workspaceIds[], archivedSessionIds[], pinnedSessionIds[], pendingMutation? }
+//   tables: {
+//     workspaces:   { [id]: { title, defaultEnvironmentId, sessionIds[], createdAt, updatedAt } }
+//     environments: { [id]: { resources: [{ kind: 'dir', path }, …], createdAt, updatedAt } }
+//   }
 //
 // 注意：宿主进程内持有该注册表的内存副本，绕过它直接改写文件会被之后的宿主写入覆盖，
 // 因此写入磁盘后需要重启生效；能在进程内走 ctx.workspaceRegistry 时不要用本模块写入磁盘。
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 
-import type { RegistryChange, WorkspaceRecord, WorkspaceRegistryState } from './types.ts'
+import type { EnvironmentRecord, RegistryChange, WorkspaceRecord, WorkspaceRegistryState } from './types.ts'
+
+/** 本插件读写的注册表版本（宿主 `workspaceDomainSpec.version`）。 */
+export const REGISTRY_VERSION = 3
+/** 宿主还认、会在启动时改写成版本 3 的上一版：工作区记录直接带 `path`，没有环境表。 */
+const DIRECTORY_REGISTRY_VERSION = 2
+
+/**
+ * 一个工作区的主目录（它的环境里第一个资源）。
+ *
+ * @returns 目录；没有这个工作区、环境缺失或环境里没有目录时 `undefined`（那几种情况由
+ *   `validateRegistry()` 报）。
+ */
+export function mainDirectoryOf(reg: WorkspaceRegistryState, workspaceId: string): string | undefined {
+  const environmentId = reg.tables.workspaces[workspaceId]?.defaultEnvironmentId
+  if (environmentId === undefined) return undefined
+  const path = reg.tables.environments?.[environmentId]?.resources?.[0]?.path
+  return typeof path === 'string' && path !== '' ? path : undefined
+}
+
+/**
+ * 主目录是 `path` 的那个工作区；有好几个时取注册表顺序里的**第一个**。
+ *
+ * 顺序有讲究：宿主的 `create(path)` / `resolveByPath(path)` 也是这么取的，两边取得不一样，
+ * 计划里写的目标与宿主实际挂上去的目标就会是两个工作区。
+ */
+export function workspaceStartingIn(reg: WorkspaceRegistryState, path: string): string | undefined {
+  return reg.global.workspaceIds.find((id) => mainDirectoryOf(reg, id) === path)
+}
 
 /** 校验结果。 */
 export interface ValidationResult {
@@ -36,8 +71,14 @@ export function validateRegistry(reg: unknown): ValidationResult {
   const r = reg as Partial<WorkspaceRegistryState>
   const global = r.global
   const workspaces = r.tables?.workspaces
+  const environments = r.tables?.environments
+  if (r.unit !== undefined && r.unit?.version !== REGISTRY_VERSION) {
+    problems.push(`unsupported registry version ${String(r.unit?.version)} (expected ${REGISTRY_VERSION})`)
+    return { ok: false, problems }
+  }
   if (typeof global !== 'object' || global === null) problems.push('missing global state')
   if (typeof workspaces !== 'object' || workspaces === null) problems.push('missing tables.workspaces')
+  if (typeof environments !== 'object' || environments === null) problems.push('missing tables.environments')
   if (problems.length) return { ok: false, problems }
 
   const g = global as WorkspaceRegistryState['global']
@@ -62,20 +103,35 @@ export function validateRegistry(reg: unknown): ValidationResult {
     if (!ids.includes(key)) problems.push(`table record ${key} is absent from global.workspaceIds (order drift)`)
   }
 
-  // 3) 记录结构 + path 唯一
-  const byPath = new Map<string, string>()
+  // 3) 记录结构 + 工作区与环境一一对应（主目录相同是允许的）
+  const envTable = environments as Record<string, EnvironmentRecord>
+  const byEnvironment = new Map<string, string>()
   for (const [id, rec] of Object.entries(table)) {
     if (typeof rec !== 'object' || rec === null) {
       problems.push(`record ${id} is not an object`)
       continue
     }
-    if (typeof rec.path !== 'string' || rec.path.length === 0) problems.push(`record ${id} has no path`)
     if (!Array.isArray(rec.sessionIds)) problems.push(`record ${id} has no sessionIds array`)
-    if (typeof rec.path === 'string' && rec.path.length > 0) {
-      const owner = byPath.get(rec.path)
-      if (owner !== undefined) problems.push(`duplicate workspace path ${rec.path} (${owner} and ${id})`)
-      else byPath.set(rec.path, id)
+    const environmentId = rec.defaultEnvironmentId
+    if (typeof environmentId !== 'string' || environmentId.length === 0) {
+      problems.push(`record ${id} has no defaultEnvironmentId`)
+      continue
     }
+    const owner = byEnvironment.get(environmentId)
+    if (owner !== undefined) problems.push(`environment ${environmentId} is named by both ${owner} and ${id}`)
+    else byEnvironment.set(environmentId, id)
+    if (envTable[environmentId] === undefined) {
+      problems.push(`record ${id} names the missing environment ${environmentId}`)
+    }
+  }
+  // 环境记录的形状由宿主的 zod 模式把关，任何一条不合法整个领域都打不开，所以没人指向的也要查。
+  for (const [id, environment] of Object.entries(envTable)) {
+    const resources: unknown = environment?.resources
+    const valid =
+      Array.isArray(resources) &&
+      resources.length > 0 &&
+      resources.every((item) => item?.kind === 'dir' && typeof item.path === 'string' && item.path !== '')
+    if (!valid) problems.push(`environment ${id} has no valid directory list`)
   }
 
   // 4) 一个 sessionId 只能属于一个 workspace
@@ -92,9 +148,62 @@ export function validateRegistry(reg: unknown): ValidationResult {
   return { ok: problems.length === 0, problems }
 }
 
-/** 读取注册表。 */
+/** 版本 2 的工作区记录：目录直接写在记录上。 */
+interface DirectoryWorkspaceRecord extends Omit<WorkspaceRecord, 'defaultEnvironmentId'> {
+  path: string
+}
+
+/**
+ * 把一份注册表换成版本 3（已经是版本 3 的原样返回同一个对象）。
+ *
+ * 做法与宿主启动时的改写一致：每条版本 2 记录配一个只含它那个目录的环境，工作区的 id、标题、会话与
+ * 顺序都不变。两种来路会遇到版本 2：0.3 时留下的备份，以及一个工作区都没有、宿主因此还没写过的文件。
+ *
+ * 环境 id 与宿主不同：宿主每次随机，这里**由工作区 id 推出**——同一份备份回滚两次得到同一个 id，
+ * 已经把它记进日志（`environment/change`）的会话不会断线。给了 `current` 时优先沿用现有环境：
+ * 同一个工作区、主目录也没变，就连它的 id 与其余目录一起留下，理由相同。
+ *
+ * @param raw 解析后的注册表。
+ * @param current 眼下盘上那份版本 3（回滚旧备份时给）。
+ * @returns 版本 3 的注册表。
+ * @throws 版本既不是 2 也不是 3，或标着版本 2 却没有工作区表时抛错——不猜。
+ */
+export function upgradeRegistry(raw: unknown, current?: WorkspaceRegistryState): WorkspaceRegistryState {
+  const state = raw as Partial<WorkspaceRegistryState> | null
+  const version = state?.unit?.version
+  // 没有 unit 的只可能是手工拼的；形状对不对交给 validateRegistry() 报，这里不拦。
+  if (version === undefined || version === REGISTRY_VERSION) return raw as WorkspaceRegistryState
+  if (version !== DIRECTORY_REGISTRY_VERSION) {
+    throw new Error(`不认识的 workspace 注册表版本 ${String(version)}（认得 2 与 3）`)
+  }
+  const old = structuredClone(raw) as Omit<WorkspaceRegistryState, 'tables'> & {
+    tables?: { workspaces?: Record<string, DirectoryWorkspaceRecord> }
+  }
+  if (typeof old.tables?.workspaces !== 'object' || old.tables.workspaces === null) {
+    throw new Error('版本 2 的 workspace 注册表里没有工作区表')
+  }
+  const workspaces: Record<string, WorkspaceRecord> = {}
+  const environments: Record<string, EnvironmentRecord> = {}
+  for (const [id, { path, title, sessionIds, createdAt, updatedAt }] of Object.entries(old.tables.workspaces)) {
+    const kept = current === undefined || mainDirectoryOf(current, id) !== path
+      ? undefined
+      : current.tables.workspaces[id]?.defaultEnvironmentId
+    const environmentId = kept ?? `environment-${id}`
+    environments[environmentId] = kept === undefined
+      ? { resources: [{ kind: 'dir', path }], createdAt, updatedAt: createdAt }
+      : structuredClone(current!.tables.environments[kept]!)
+    workspaces[id] = { title, defaultEnvironmentId: environmentId, sessionIds, createdAt, updatedAt }
+  }
+  return {
+    unit: { name: old.unit?.name ?? 'workspace', version: REGISTRY_VERSION },
+    global: old.global,
+    tables: { workspaces, environments },
+  }
+}
+
+/** 读取注册表；版本 2 的在内存里换成版本 3（见 `upgradeRegistry()`），文件不动。 */
 export function readRegistry(path: string): WorkspaceRegistryState {
-  return JSON.parse(readFileSync(path, 'utf8')) as WorkspaceRegistryState
+  return upgradeRegistry(JSON.parse(readFileSync(path, 'utf8')))
 }
 
 /**
@@ -120,11 +229,12 @@ export interface ReHomeOptions {
   now?: string
   /** 新建工作区 id（便于测试注入）。 */
   newId?: string
+  /** 随新工作区一起建的环境 id（便于测试注入）。 */
+  newEnvironmentId?: string
   /** 原注册表变空时是否删除该工作区，默认 true。 */
   removeEmptySources?: boolean
   /**
-   * **登记了、宿主却不认**的会话 id（盘上已经没有这条会话，或 header 的 cwd 归一之后对不上记录的
-   * `path`；判据见 accounting.ts）。
+   * **登记了、宿主却不认**的会话 id（盘上已经没有这条会话；判据见 accounting.ts）。
    *
    * 为什么要有这一项：宿主自己就是按"认领"算成员的（`Workspace.sessionIds` 会把这些过滤掉），侧边栏
    * 因此早就当它们不存在；而本模块判"源被搬空了吗"若只看登记数组，这些悬空登记会把那条工作区记录
@@ -137,9 +247,10 @@ export interface ReHomeOptions {
  * 把若干会话重新归属到目标目录的工作区（纯函数：返回新对象，不写入磁盘）。
  *
  * 语义：
- *   - 目标目录已有工作区则复用；否则新建记录并**前插**到 durable 顺序
+ *   - 目标目录已有工作区则复用（主目录相同的有好几个时取顺序里的第一个，见 `workspaceStartingIn()`）；
+ *     否则新建记录与它的环境，并**前插**到 durable 顺序
  *     （与宿主 WorkspaceRegistry.create() 的"新工作区前插"一致）。
- *   - 会话从原注册表移除；原注册表变空时默认删除该工作区记录与顺序项。
+ *   - 会话从原注册表移除；原注册表变空时默认删除该工作区记录、它的环境与顺序项。
  *   - "变空"按**宿主认的成员**算：`staleSessionIds` 里的悬空登记不算成员，并在这一次里从记录上摘掉
  *     （见 `ReHomeOptions.staleSessionIds`）。
  *   - 若会话已在目标注册表中，视为幂等跳过，不重复追加。
@@ -156,6 +267,7 @@ export function reHome(
     title,
     now = new Date().toISOString(),
     newId = randomUUID(),
+    newEnvironmentId = randomUUID(),
     removeEmptySources = true,
     staleSessionIds,
   } = options
@@ -170,7 +282,9 @@ export function reHome(
   if (!before.ok) throw new Error(`refusing to re-home on an invalid registry: ${before.problems.join('; ')}`)
 
   const next = structuredClone(reg)
-  const workspaces = next.tables.workspaces
+  const { workspaces, environments } = next.tables
+  // 上面刚校验过，每个工作区都有主目录。
+  const pathOf = (id: string): string => mainDirectoryOf(reg, id) ?? ''
 
   // 迁移**前**就有归属的会话集合（用于区分"从别处搬来"与"本来无归属、现在被归组"）
   const ownedBefore = new Set<string>()
@@ -179,22 +293,20 @@ export function reHome(
   }
 
   // 目标工作区（复用或新建）
-  let targetId: string | undefined
-  let targetTitle = ''
+  let targetId = workspaceStartingIn(reg, toPath)
+  let targetTitle = targetId === undefined ? '' : (workspaces[targetId]?.title ?? '')
   let createdTarget = false
-  for (const [id, rec] of Object.entries(workspaces)) {
-    if (rec.path === toPath) {
-      targetId = id
-      targetTitle = rec.title
-      break
-    }
-  }
   if (targetId === undefined) {
     targetId = newId
     targetTitle = title ?? defaultTitle(toPath)
+    environments[newEnvironmentId] = {
+      resources: [{ kind: 'dir', path: toPath }],
+      createdAt: now,
+      updatedAt: now,
+    }
     workspaces[targetId] = {
-      path: toPath,
       title: targetTitle,
+      defaultEnvironmentId: newEnvironmentId,
       sessionIds: [],
       createdAt: now,
       updatedAt: now,
@@ -215,12 +327,13 @@ export function reHome(
     const staleHere = rec.sessionIds.filter((sid) => stale.has(sid) && !sessionIds.includes(sid))
     rec.sessionIds = rec.sessionIds.filter((sid) => !sessionIds.includes(sid) && !stale.has(sid))
     rec.updatedAt = now
-    movedFrom.push({ workspaceId: id, path: rec.path, sessionIds: had })
-    if (staleHere.length > 0) droppedStale.push({ workspaceId: id, path: rec.path, sessionIds: staleHere })
+    movedFrom.push({ workspaceId: id, path: pathOf(id), sessionIds: had })
+    if (staleHere.length > 0) droppedStale.push({ workspaceId: id, path: pathOf(id), sessionIds: staleHere })
     if (removeEmptySources && rec.sessionIds.length === 0) {
       delete workspaces[id]
+      delete environments[rec.defaultEnvironmentId]
       next.global.workspaceIds = next.global.workspaceIds.filter((x) => x !== id)
-      removedSources.push({ workspaceId: id, path: rec.path })
+      removedSources.push({ workspaceId: id, path: pathOf(id) })
     }
   }
 
@@ -287,42 +400,46 @@ export function verifyRegistryChange(
   const valid = validateRegistry(after)
   if (!valid.ok) problems.push(...valid.problems.map((p) => `写入磁盘后的注册表不合法：${p}`))
 
-  // 工作区：已存在的（不在 removedSources 里、也不是目标）必须**同一个 id、同一条路径**还在
+  // 工作区：已存在的（不在 removedSources 里、也不是目标）必须**同一个 id、同一个主目录**还在。
+  // 按 id 比而不是按目录比：好几个工作区可以有同一个主目录，按目录会把它们认成一个。
   const removedIds = new Set(change.removedSources.map((s) => s.workspaceId))
-  const afterByPath = new Map(Object.entries(after.tables.workspaces).map(([id, rec]) => [rec.path, { id, rec }]))
-  for (const [id, rec] of Object.entries(before.tables.workspaces)) {
-    if (rec.path === change.targetPath) continue
+  const targetId = targetIn(before, after, change)
+  const appeared = Object.keys(after.tables.workspaces).filter((id) => before.tables.workspaces[id] === undefined)
+  for (const id of Object.keys(before.tables.workspaces)) {
+    if (id === targetId) continue
+    const kept = after.tables.workspaces[id] !== undefined
     if (removedIds.has(id)) {
-      if (after.tables.workspaces[id] !== undefined) problems.push(`工作区 ${id} 计划里要删，却还在`)
+      if (kept) problems.push(`工作区 ${id} 计划里要删，却还在`)
       continue
     }
-    const now = afterByPath.get(rec.path)
-    if (now === undefined) problems.push(`工作区 ${rec.path} 计划里要留，却没了`)
-    else if (now.id !== id) problems.push(`工作区 ${rec.path} 的 id 变了：${id} -> ${now.id}`)
+    const path = mainDirectoryOf(before, id)
+    if (!kept) {
+      const renamed = appeared.find((other) => mainDirectoryOf(after, other) === path)
+      problems.push(
+        renamed === undefined
+          ? `工作区 ${path}（${id}）计划里要留，却没了`
+          : `工作区 ${path} 的 id 变了：${id} -> ${renamed}`,
+      )
+    } else if (mainDirectoryOf(after, id) !== path) {
+      problems.push(`工作区 ${id} 的主目录变了：${path} -> ${mainDirectoryOf(after, id)}`)
+    }
   }
 
   // 目标：只多不少，且多出来的正是计划里那批
-  const target = afterByPath.get(change.targetPath)
-  if (target === undefined) problems.push(`目标工作区 ${change.targetPath} 不在写入磁盘结果里`)
-  else {
-    const had = new Set(beforeByPath(before, change.targetPath)?.sessionIds ?? [])
+  const target = targetId === undefined ? undefined : after.tables.workspaces[targetId]
+  if (targetId === undefined || target === undefined) {
+    problems.push(`目标工作区 ${change.targetPath} 不在写入磁盘结果里`)
+  } else {
+    const had = new Set(before.tables.workspaces[targetId]?.sessionIds ?? [])
     const want = new Set([...had, ...change.added])
-    const got = new Set(target.rec.sessionIds)
+    const got = new Set(target.sessionIds)
     for (const sid of want) if (!got.has(sid)) problems.push(`会话 ${sid} 没进目标工作区`)
     for (const sid of got) if (!want.has(sid)) problems.push(`目标工作区里多了计划外的会话 ${sid}`)
   }
 
-  // 工作区集合：只允许"少掉计划要删的、多出计划要建的目标"
-  const beforePaths = new Set(Object.values(before.tables.workspaces).map((r) => r.path))
-  const afterPaths = new Set(Object.values(after.tables.workspaces).map((r) => r.path))
-  for (const path of beforePaths) {
-    if (path === change.targetPath) continue
-    const removed = change.removedSources.some((s) => before.tables.workspaces[s.workspaceId]?.path === path)
-    if (!removed && !afterPaths.has(path)) problems.push(`工作区 ${path} 凭空消失了`)
-  }
-  for (const path of afterPaths) {
-    if (beforePaths.has(path) || path === change.targetPath) continue
-    problems.push(`冒出一个计划外的工作区 ${path}`)
+  // 工作区集合：只允许多出计划要建的那个目标
+  for (const id of appeared) {
+    if (id !== targetId) problems.push(`冒出一个计划外的工作区 ${mainDirectoryOf(after, id)}（${id}）`)
   }
 
   // 会话：id 集合只许"按计划"变大，绝不许变小（改名 / 丢失都会在这里露出来）——除了计划里点名要
@@ -341,14 +458,50 @@ export function verifyRegistryChange(
   return { ok: problems.length === 0, problems }
 }
 
-/** 某条路径在注册表里的记录（缺省 = 还没有这条工作区）。 */
-function beforeByPath(reg: WorkspaceRegistryState, path: string): WorkspaceRecord | undefined {
-  return Object.values(reg.tables.workspaces).find((rec) => rec.path === path)
+/**
+ * 写入磁盘结果里，这次改动的目标是哪个工作区。
+ *
+ * 复用的目标 id 不变；新建的由宿主分配 id，计划里那个只是预测，所以认"改动前没有、主目录对得上"的那个。
+ */
+function targetIn(
+  before: WorkspaceRegistryState,
+  after: WorkspaceRegistryState,
+  change: RegistryChange,
+): string | undefined {
+  if (after.tables.workspaces[change.targetId] !== undefined) return change.targetId
+  if (!change.createdTarget) return undefined
+  return after.global.workspaceIds.find(
+    (id) => before.tables.workspaces[id] === undefined && mainDirectoryOf(after, id) === change.targetPath,
+  )
+}
+
+/**
+ * 这次改动的目标工作区**现在**用的环境 id（从盘上那份读，新建的工作区由宿主分配环境）。
+ *
+ * @param registryPath `workspace.json` 的路径。
+ * @param change 这次改动；`null` = 没碰注册表。
+ * @param hostTargetId 宿主实际用的目标工作区 id（`EffectOutcome.targetId`），缺席时按计划里那个找。
+ * @returns 环境 id；读不到或目标不在盘上时 `undefined`。
+ */
+export function targetEnvironmentId(
+  registryPath: string,
+  change: RegistryChange | null,
+  hostTargetId?: string,
+): string | undefined {
+  if (change === null) return undefined
+  try {
+    return readRegistry(registryPath).tables.workspaces[hostTargetId ?? change.targetId]?.defaultEnvironmentId
+  } catch {
+    // 读不到就不给：环境记录只是跟随关系，不该让一次已经落盘的迁移 / 导入报失败。
+    return undefined
+  }
 }
 
 /** 计划里记着、写入磁盘结果里整份都没有的一条归属（见 `missingMemberships()`）。 */
 export interface MissingMembership {
-  /** 这条会话在计划里属于哪个目录的工作区。 */
+  /** 这条会话在计划里属于哪个工作区（那个工作区是新建的时，这个 id 只是预测值）。 */
+  workspaceId: string
+  /** 那个工作区的主目录。 */
   path: string
   /** 那个工作区在计划里的标题（宿主连记录都没有时靠它新建）。 */
   title: string
@@ -362,8 +515,8 @@ export interface MissingMembership {
  * 宿主自己那一步是按内存里那份整份写入磁盘的，于是它内存里没有的归属会被一起抹掉——这跟"计划里删掉了
  * 一条"在文件上长得一模一样，所以判据只能是"计划里有、盘上没了"。
  *
- * 按目录（而不是工作区 id）比：新建的工作区由宿主分配 id，计划里那个只是预测值，拿 id 比会把一次
- * 正常的新建全判成丢归属（见 `EffectOutcome.targetId`）。
+ * 只问"这条会话还有没有主"，不拿工作区 id 比：新建的工作区由宿主分配 id，计划里那个只是预测值，
+ * 拿 id 比会把一次正常的新建全判成丢归属（见 `EffectOutcome.targetId`）。
  *
  * 只认"整份都没有"：会话被挪到**别的工作区**下不算这一条（那属于复核报出来的问题，不该由这里悄悄
  * 改挂），盘上被宿主清掉的悬空登记也不在这里——它们本来就不该有归属。
@@ -375,9 +528,10 @@ export function missingMemberships(
   const owned = new Set<string>()
   for (const record of Object.values(actual.tables.workspaces)) for (const id of record.sessionIds) owned.add(id)
   const missing: MissingMembership[] = []
-  for (const record of Object.values(expected.tables.workspaces)) {
+  for (const [workspaceId, record] of Object.entries(expected.tables.workspaces)) {
+    const path = mainDirectoryOf(expected, workspaceId) ?? ''
     for (const sessionId of record.sessionIds) {
-      if (!owned.has(sessionId)) missing.push({ path: record.path, title: record.title, sessionId })
+      if (!owned.has(sessionId)) missing.push({ workspaceId, path, title: record.title, sessionId })
     }
   }
   return missing

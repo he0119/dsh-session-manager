@@ -1,9 +1,8 @@
 // src/shared/canonical-path.ts — 目标目录的规范拼写。
 //
-// 宿主的 workspace 注册表把 `path` 存成 `fs.realpath` 归一之后的样子，会话的成员资格也拿 header 的
-// `cwd` 过同一个 realpath 再按**字符串相等**比（`@deepseek-ai/dsh-workspace` 的 `realpathNormalize`
-// 与 header 索引）。所以同一个目录的**另一种拼写**在宿主眼里是另一个目录：拿它去建工作区会多出一条
-// 谁也不认的记录，而那条记录登记的那些会话因为比对不上而被滤掉——界面上就是一个点了没有内容的工作区。
+// 宿主把工作区的目录存成 `fs.realpath` 归一之后的样子，找"这个目录的工作区"时按**字符串相等**比
+// （`@deepseek-ai/dsh-workspace` 的 `realpathNormalize` 与 `resolveByPath()`）。所以同一个目录的
+// **另一种拼写**在宿主眼里是另一个目录：拿它去建工作区会给同一个目录多出一个工作区。
 //
 // 这种拼写有一个很具体的来源：Windows 上 `git rev-parse --show-toplevel` 返回 `C:/…`（正斜杠），
 // 而宿主存的是 `C:\…`；手输的路径也可能带结尾分隔符、`..` 段或大小写不一致。
@@ -43,10 +42,8 @@ export function canonicalDir(path: string): string {
  * 返回 `undefined`。
  *
  * 与 `canonicalDir()` 的差别只在失败那一支：那一支要给调用方留原拼写去报"目标目录不存在"（或按原样
- * 落进注册表），这一支把"解析不出来"本身当成结论。宿主的 workspace 注册表建会话成员索引时用的就是
- * 这一支（`@deepseek-ai/dsh-workspace` 的 `indexHeader()`：`realpath` 之后还要 `stat().isDirectory()`），
- * 于是"登记过、但目录已经改名或删掉"的会话在宿主眼里**没人认领**——它落进外壳侧边栏的「未分组」
- * （判据的用法见 src/shared/accounting.ts）。
+ * 落进注册表），这一支把"解析不出来"本身当成结论（界面据此标出
+ * "目录已经不在了"的工作区，见 http/view.ts）。
  *
  * @param path 候选目录（可以是另一种拼写，也可以根本不存在）。
  * @returns 规范拼写；空串与解析不出来的都返回 `undefined`。

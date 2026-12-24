@@ -7,8 +7,10 @@
 //
 // 所以这里做的不是"再写一次文件"，而是**把活儿交给宿主自己做**：
 //   1. 先让它按磁盘重看一眼（刷新 header 缓存 + 重建活会话索引，跟它启动时做的两步一样）——不先做
-//      这一步，下面 `attachSession()`会拿缓存里的旧 cwd 校验，一口回绝；
-//   2. 再让它自己改：复用/新建目标工作区 → 把会话挂过去 → 从源侧摘掉 → 源侧空了就删掉。
+//      这一步，它发给界面的那份 header 还是旧 cwd，刚落进库里的会话也不在它的成员索引里；
+//   2. 再让它自己改：复用/新建目标工作区 → 逐条把会话从源侧摘下、挂到目标 → 源侧空了就删掉。
+//      先摘后挂的次序是宿主定的：一条会话还属于别的工作区时，`attachSession()` 直接抛
+//      `WorkspaceSessionOwnedError`。所以挂不上时要立刻把它挂回源侧，不让它两头都不属于。
 //      这几件事它自己会写文件、也会通知界面，所以侧边栏不用刷新就变了，进程也不用重启。
 //
 // **它中途拒绝时还有一件必须做的事**：宿主那一步只要动过手（最迟的一次是 `ensureWorkspace()` 新建
@@ -83,7 +85,7 @@ function restoreRegistry(deps: EffectDeps, options: TakeEffectOptions): boolean 
  * （对它来说那份就是权威）。插件拿计划（`options.registry`）与盘上那份比一次，少了就让宿主重新挂
  * 一遍：`attachSession()` 会立刻把它那份写入磁盘，磁盘与侧边栏因此一起回到这次的结果上。
  *
- * 它不认的那几条（盘上早就没有这条会话的悬空登记、header 的 cwd 与记录对不上的）**不写回文件**：
+ * 它不认的那几条（盘上早就没有这条会话的悬空登记）**不写回文件**：
  * 写回去只会让它下次写入磁盘再抹一次，而且那本来就不是"归属丢了"，是"宿主早就不认这条登记"。
  * @param port 宿主注册表动作的端口。
  * @param deps 编排依赖（要 `registryPath` 才复核得了）。
@@ -97,8 +99,10 @@ async function restoreMemberships(
 ): Promise<{ restored: string[]; unrecognized: string[] } | undefined> {
   if (deps.registryPath === undefined || expected === null || expected === undefined) return undefined
   let missing
+  let onDisk: WorkspaceRegistryState
   try {
-    missing = missingMemberships(expected, readRegistry(deps.registryPath))
+    onDisk = readRegistry(deps.registryPath)
+    missing = missingMemberships(expected, onDisk)
   } catch {
     // 盘上那份读不出来时不猜：这是复核的事，由编排层照旧报出来，别在这里悄悄动手。
     return undefined
@@ -107,7 +111,7 @@ async function restoreMemberships(
   const restored: string[] = []
   const unrecognized: string[] = []
   try {
-    // 再让它按磁盘看一眼：它内存里没有的会话，header 缓存里往往也没有，不刷一遍会被它一口回绝。
+    // 再让它按磁盘看一眼：它内存里没有的会话，会话索引里往往也没有，不刷一遍挂上去也会被剔掉。
     await port.refreshIndex()
   } catch {
     // 连刷新都被回绝时不硬来：全部如实报成"没要回来"。
@@ -115,7 +119,10 @@ async function restoreMemberships(
   }
   for (const item of missing) {
     try {
-      const workspaceId = await port.ensureWorkspace(item.path, item.title)
+      // 原来那个工作区还在就挂回它：主目录相同的工作区可以有好几个，按目录找会挂到第一个上去。
+      const workspaceId = onDisk.tables.workspaces[item.workspaceId] === undefined
+        ? await port.ensureWorkspace(item.path, item.title)
+        : item.workspaceId
       await port.attachSession(workspaceId, item.sessionId)
       restored.push(item.sessionId)
     } catch {
@@ -142,7 +149,7 @@ export async function applyOnHost(
   change: RegistryChange,
   options: { refreshIndex?: boolean; newTargetIds?: ReadonlySet<string> } = {},
 ): Promise<string> {
-  // ① 先让它重看一眼磁盘：缓存里的 header 还是旧 cwd，直接挂靠会被它挡回来。
+  // ① 先让它重看一眼磁盘：缓存里的 header 还是旧 cwd，新落进来的会话也还不在它的成员索引里。
   if (options.refreshIndex !== false) await port.refreshIndex()
 
   // ② 复用或新建目标工作区。已存在时它必须把**同一个** id 还给我们——这条一旦不成立，说明
@@ -153,15 +160,17 @@ export async function applyOnHost(
     throw new Error(`宿主给出的目标工作区 id 与计划不符：${change.targetId} -> ${targetId}`)
   }
 
-  // ③ 挂过去（端口负责追加到末尾，与计划里的顺序一致）。
-  for (const sessionId of change.added) await port.attachSession(targetId, sessionId)
-
-  // ④ 从每个源工作区摘掉。
-  for (const source of change.movedFrom) {
-    for (const sessionId of source.sessionIds) await port.detachSession(source.workspaceId, sessionId)
+  // ③ 逐条换归属：从源工作区摘下，再挂到目标末尾（与计划里的顺序一致）。
+  const sourceOf = new Map(
+    change.movedFrom.flatMap((source) => source.sessionIds.map((id) => [id, source.workspaceId] as const)),
+  )
+  for (const sessionId of change.added) await moveSession(port, sessionId, sourceOf.get(sessionId), targetId)
+  // 目标里本来就有、源侧却也登记着的（两份账已经分叉）：只摘源侧，不重复挂。
+  for (const [sessionId, workspaceId] of sourceOf) {
+    if (!change.added.includes(sessionId)) await port.detachSession(workspaceId, sessionId)
   }
 
-  // ④′ 计划顺带清掉的**悬空登记**也要在宿主那份里摘掉：它内存里那条记录还留着这些 id，
+  // ④ 计划顺带清掉的**悬空登记**也要在宿主那份里摘掉：它内存里那条记录还留着这些 id，
   //     不摘的话下一次它自己写入磁盘就把它们写回文件、那块工作区又删不掉了（`detachSession()` 本来就幂等，
   //     摘一个宿主不认的 id 与摘一个真成员是同一个动作）。
   for (const entry of change.droppedStale) {
@@ -173,6 +182,43 @@ export async function applyOnHost(
     if ((await port.members(source.workspaceId)).length === 0) await port.removeWorkspace(source.workspaceId)
   }
   return targetId
+}
+
+/**
+ * 把一条会话从源工作区换到目标工作区。
+ *
+ * 宿主不许一条会话同时属于两个工作区，所以只能先摘后挂；挂不上时把它挂回源侧原来的位置，再把原来的
+ * 错误抛出去——不补这一步，这条会话在宿主内存里就谁都不属于，侧边栏把它放进「未分组」，宿主下一次
+ * 写入还会把这个结果写进文件。
+ *
+ * @param from 源工作区；缺席 = 这条会话本来就没有归属，直接挂。
+ * @throws 挂到目标失败时抛原来的错误；连挂回都失败时把两件事都写进消息。
+ */
+async function moveSession(
+  port: HostRegistryPort,
+  sessionId: string,
+  from: string | undefined,
+  to: string,
+): Promise<void> {
+  if (from === undefined) {
+    await port.attachSession(to, sessionId)
+    return
+  }
+  const siblings = await port.members(from)
+  const at = siblings.indexOf(sessionId)
+  await port.detachSession(from, sessionId)
+  try {
+    await port.attachSession(to, sessionId)
+  } catch (error) {
+    try {
+      // 宿主本来就没把它算作源侧成员（at < 0）时没有什么可挂回的。
+      if (at >= 0) await port.attachSession(from, sessionId, siblings[at + 1])
+    } catch (undoError) {
+      const reason = (value: unknown): string => (value instanceof Error ? value.message : String(value))
+      throw new Error(`${reason(error)}；会话 ${sessionId} 也没能挂回原来的工作区：${reason(undoError)}`, { cause: error })
+    }
+    throw error
+  }
 }
 
 /**

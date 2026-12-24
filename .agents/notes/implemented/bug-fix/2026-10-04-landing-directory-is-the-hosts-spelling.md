@@ -4,10 +4,10 @@ Status: implemented
 
 ## Problem
 
-宿主的 workspace 注册表把 `path` 存成 `fs.realpath` 归一之后的样子，会话的成员资格也拿 header 的
-`cwd` 过同一个 realpath、再按**字符串相等**比（`@deepseek-ai/dsh-workspace` 的 `realpathNormalize()`
-与 header 索引；`sessionIds` getter 只留 `sessionPath(id) === record.path` 的那些，启动时还会为每条被
-滤掉的会话写一行 warn）。于是同一个目录的**另一种拼写**在宿主眼里是另一个目录。
+宿主把工作区的目录存成 `fs.realpath` 归一之后的样子，找「这个目录的工作区」时按**字符串相等**比
+（`@deepseek-ai/dsh-workspace` 的 `realpathNormalize()` 与 `resolveByPath()`）。于是同一个目录的**另一种
+拼写**在宿主眼里是另一个目录。（0.3 及以前会话的成员资格也这么比，下面第一条现象是那时的；0.4 起
+成员资格不看目录，后果只剩同一个目录多出一个工作区。）
 
 应用那一侧过去直接用来路的原字符串：同步的仓库身份那一路取 `git rev-parse --show-toplevel` 的原文
 （Windows 上是 `C:/…` 正斜杠），显式映射与迁移/导入的目标目录来自用户手输（可能带结尾分隔符、`..`
@@ -21,7 +21,7 @@ Status: implemented
 ## Decision
 
 目标目录在**计划**这一层就归一成宿主存的那个写法（`src/shared/canonical-path.ts` 的 `canonicalDir()`）。
-计划里报的 `toCwd`、改写进 header 的 `cwd`、注册表那条记录的 `path` 因此是同一个字符串——预览看到的
+计划里报的 `toCwd`、改写进 header 的 `cwd`、注册表里工作区的主目录因此是同一个字符串——预览看到的
 就是应用用的（一条编排两个入口那条标准的延伸）。
 
 三个入口都归一，它们是"目录最终写进注册表与 header"的全部来路：

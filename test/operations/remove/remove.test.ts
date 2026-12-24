@@ -20,6 +20,7 @@ import { planRemoval, runRemoval, type RemoveDeps } from '../../../src/operation
 import type { DecodeAll, SessionHeader, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -41,19 +42,17 @@ function makeSandbox(name: string): Sandbox {
   mkdirSync(cwdA, { recursive: true })
   const registryPath = join(base, 'workspace.json')
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-a'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-a': {
-          path: cwdA,
-          title: 'a',
-          sessionIds: ['session-doomed'],
-          createdAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
+    tables: workspaceTables({
+      'ws-a': {
+        path: cwdA,
+        title: 'a',
+        sessionIds: ['session-doomed'],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
       },
-    },
+    }),
   }
   writeRegistryAtomic(registryPath, registry)
   return { base, sessionsRoot, registryPath, backupRoot, cwdA }

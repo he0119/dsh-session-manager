@@ -8,7 +8,8 @@ import { cp, mkdir, rename, rmdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
 import { parseSessionLogName } from './paths.ts'
-import type { ProgressReporter, SessionMove } from './types.ts'
+import { REGISTRY_VERSION, readRegistry, upgradeRegistry, validateRegistry, writeRegistryAtomic } from './registry.ts'
+import type { ProgressReporter, SessionMove, WorkspaceRegistryState } from './types.ts'
 
 const MANIFEST = 'manifest.json'
 
@@ -304,6 +305,30 @@ export interface RollbackResult {
 }
 
 /**
+ * 备份里的注册表是版本 2（0.3 时做的备份）时，换成版本 3。
+ *
+ * 不能原样写回去：宿主读到版本 2 会给每个工作区另发一个随机环境 id，已经记过环境的会话就都断了线。
+ *
+ * @returns 换好的注册表；备份本来就是版本 3（按字节还原即可）或没有这份备份时 `undefined`。
+ * @throws 版本不认得、或换完仍不满足宿主的启动条件时抛错。
+ */
+function convertedRegistryBackup(manifest: BackupManifest): WorkspaceRegistryState | undefined {
+  if (!manifest.registryBackup || !existsSync(manifest.registryBackup)) return undefined
+  const raw = JSON.parse(readFileSync(manifest.registryBackup, 'utf8')) as WorkspaceRegistryState
+  let current: WorkspaceRegistryState | undefined
+  try {
+    current = readRegistry(manifest.registryPath)
+  } catch {
+    // 眼下那份读不出来：没有环境可沿用，照样能换。
+  }
+  const next = upgradeRegistry(raw, current)
+  if (next === raw || raw.unit?.version === REGISTRY_VERSION) return undefined
+  const { ok, problems } = validateRegistry(next)
+  if (!ok) throw new Error(`备份里的 workspace 注册表不能还原：${problems.join('；')}`)
+  return next
+}
+
+/**
  * 回滚一次执行。
  *
  * 顺序有意为之（宿主可能没在跑，中间态不该长时间停在"注册表指向新位置、日志还在旧位置"）：
@@ -323,6 +348,8 @@ export async function rollback(
 ): Promise<RollbackResult> {
   const { backupDir, dryRun = false } = options
   if (!backupDir) throw new Error('rollback requires backupDir')
+  // 先看备份里那份注册表认不认得，再动任何文件：搬到一半才发现写不回去，会话与归属就对不上了。
+  const converted = manifest.kind === 'delete' ? undefined : convertedRegistryBackup(manifest)
   const actions: string[] = []
   let restoredFiles = 0
 
@@ -410,9 +437,12 @@ export async function rollback(
   if (manifest.kind === 'delete') {
     actions.push(`registry untouched: delete backup (${manifest.registryPath})`)
   } else if (manifest.registryBackup && existsSync(manifest.registryBackup)) {
-    actions.push(`restore registry: ${manifest.registryPath}`)
+    actions.push(`restore registry${converted === undefined ? '' : ' (converted to version 3)'}: ${manifest.registryPath}`)
     options.onProgress?.({ phase: 'registry', total: 0, done: 0 })
-    if (!dryRun) await cp(manifest.registryBackup, manifest.registryPath)
+    if (!dryRun) {
+      if (converted === undefined) await cp(manifest.registryBackup, manifest.registryPath)
+      else writeRegistryAtomic(manifest.registryPath, converted)
+    }
     registryRestored = true
   }
 

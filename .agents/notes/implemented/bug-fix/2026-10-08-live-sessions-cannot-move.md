@@ -7,6 +7,9 @@ Status: implemented
 一次迁移做三件事：搬会话目录、把日志 header 的 `cwd` 改成目标、把这几条挂到目标工作区（第三件交给
 宿主自己做，见[改完注册表把活儿交给宿主自己做](../architecture/2026-10-05-hand-the-change-to-the-host.md)）。
 
+DSH 0.4 起宿主挂靠时不再比较 `cwd`，下面这段回绝是 0.3 及以前的现象；活会话照旧不搬，因为宿主还拿着
+它的写句柄（日志搬走后仍往旧路径写）和旧 `cwd` 的内存 header，运行中的会话也仍在旧目录里干活。
+
 第三件在**一条会话还活着**时必然失败。宿主 `attachSession()` 校验 `cwd` 用的是**它内存里那份**
 header（`ctx.sessions` 里那条，`liveSessionIds()` 读的就是它），而活的会话内存 header 还是旧路径——
 磁盘上改好了也没用，回绝的话是 `its cwd resolves to '<旧路径>'`。失败还只是第一步：

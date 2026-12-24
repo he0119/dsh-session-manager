@@ -13,7 +13,7 @@ import { projectDirOf, scanAllAsync, type DiscoveredSession } from '../../shared
 import { familyOf } from '../../shared/family.ts'
 import { decodeLogTextChunked } from '../../shared/log/log-decode.ts'
 import { projectKey } from '../../shared/project-key.ts'
-import { reHome, validateRegistry } from '../../shared/registry.ts'
+import { mainDirectoryOf, reHome, validateRegistry } from '../../shared/registry.ts'
 import type { TitleQuery } from '../../shared/log/session-title.ts'
 import type {
   DecodeAll,
@@ -74,9 +74,8 @@ export interface BuildPlanOptions {
   /**
    * 宿主持在内存里的会话 id（可选，见 `visibility.ts` 之外的这一条：`liveSessionIds()`）。
    *
-   * 这一批**不能搬**，理由两条都是硬的：① 宿主改归属时会拿内存里那份 header 校验 `cwd`，而那条会话的
-   * 内存 header 还是旧路径（磁盘上早改好了也没用），挂靠一定被回绝；② 宿主手里还有它的写句柄，日志被
-   * 搬走之后它照样往旧路径写。所以它们被排除在候选之外、留在原目录、归属不变，只是**如实报出来**
+   * 这一批**不能搬**，理由两条都是硬的：① 宿主手里还有它的写句柄，日志被搬走之后它照样往旧路径写；
+   * ② 它内存里的 header 还是旧路径，运行中的会话仍在旧目录里干活，与磁盘上改好的那份对不上。所以它们被排除在候选之外、留在原目录、归属不变，只是**如实报出来**
    * （`RelocationPlan.liveSkipped`）。
    *
    * 缺席 = 这次不判（只有工具的前端 / 老版本宿主）。
@@ -243,9 +242,8 @@ export async function buildRelocationPlan(options: BuildPlanOptions): Promise<Re
 
   const selected = discovered.filter((session) => requestedIds.has(session.id))
   /*
-   * 「在册」与「被认领」是两件事（判据与理由见 accounting.ts）：注册表里登记过、但它的目录已经改名或
-   * 删掉的会话，宿主那边**不算**任何工作区的成员——外壳侧边栏把它放进「未分组」（那只是标签）。下面
-   * 每一处"这条有没有主"的判断都读被认领的那一份：`registered` 与"哪些登记已经悬空"。按整库算一次，
+   * 「在册」与「被认领」是两件事（判据与理由见 accounting.ts）：注册表里登记过、但库里已经没有的
+   * 会话，宿主那边**不算**任何工作区的成员。下面每一处"这条有没有主"的判断都读被认领的那一份：`registered` 与"哪些登记已经悬空"。按整库算一次，
    * 级联带进来的后代在别处有主时也一起算进去。
    */
   const owned = new Set(accountedOwners(registry, library).keys())
@@ -372,7 +370,7 @@ export async function buildRelocationPlan(options: BuildPlanOptions): Promise<Re
   }
 
   /*
-   * 登记了、宿主却不认的会话 id（盘上已经没有这条会话，或 header 的 cwd 归一之后对不上记录的 `path`）。
+   * 登记了、宿主却不认的会话 id（盘上已经没有这条会话）。
    *
    * 判"源工作区被搬空了吗"不能拿它们当筹码：宿主自己就是按"认领"算成员的（见 accounting.ts），
    * 侧边栏早就把它们当不存在；只看登记数组的话，这些悬空登记会把那条工作区记录永远钉住。
@@ -425,7 +423,8 @@ export async function buildRelocationPlan(options: BuildPlanOptions): Promise<Re
         members.push({ id: sid, ...(session?.title === undefined ? {} : { title: session.title }), reason })
       }
       if (members.length > 0) {
-        strandedSources.push({ workspaceId: moved.workspaceId, path: record.path, title: record.title, members })
+        const path = mainDirectoryOf(nextRegistry, moved.workspaceId) ?? moved.path
+        strandedSources.push({ workspaceId: moved.workspaceId, path, title: record.title, members })
       }
     }
   }

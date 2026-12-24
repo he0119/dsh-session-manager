@@ -16,7 +16,7 @@ import { projectionCacheDir } from '../../shared/paths.ts'
 import { createProjectionReader, type ProjectionCacheReader } from '../../shared/library/projection-cache.ts'
 import { buildRelocationPlan } from './plan.ts'
 import { takeEffectOnHost, type EffectDeps } from '../../shared/host/take-effect.ts'
-import { readRegistry, validateRegistry, verifyRegistryChange } from '../../shared/registry.ts'
+import { readRegistry, targetEnvironmentId, validateRegistry, verifyRegistryChange } from '../../shared/registry.ts'
 import type { TitleQuery } from '../../shared/log/session-title.ts'
 import type {
   DecodeAll,
@@ -350,12 +350,15 @@ export async function runMigration(
   const effect = await takeEffectOnHost(plan.registryChange, deps, { registry: plan.nextRegistry })
   /*
    * 搬动改写了 header 的 cwd，而宿主的投影检查点把 cwd 记在身份里 —— 不重折一遍，侧边栏这些会话就是
-   * "未命名"，要点开一次才补上。这一步只补宿主那份派生数据：失败逐条兜住，不影响上面的结论。
+   * "未命名"，要点开一次才补上。失败逐条兜住，不影响上面的结论。
+   *
+   * 顺带让记过环境的会话改为跟随目标工作区的环境：不改的话它还拿着旧目录的写权限。
    */
   const warm = await warmCheckpoints(
     plan.sessions.map((session) => session.id),
     deps,
     onProgress,
+    targetEnvironmentId(deps.registryPath, plan.registryChange, effect.targetId),
   )
   // 注册表复核：会话 id 只按计划变大、绝不缩水，已存在的工作区 id 与路径不变（见 verifyRegistryChange）。
   const registryCheck = verifyRegistryChangeOnDisk(deps, result.backupDir, plan.registryChange)

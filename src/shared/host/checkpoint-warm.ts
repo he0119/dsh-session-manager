@@ -49,12 +49,16 @@ function reasonOf(error: unknown): string {
  * @param deps 宿主接口（缺席就什么都不做）。
  * @param onProgress 逐条报一次（`phase: 'warm'`）。这一步**每条会话要把整份日志读一遍折一遍**
  *   （见下面那句代价），应用几百条时它是最后一段长活，所以它值得一条进度；拿不到端口时一条都不报。
+ * @param environmentId 这批会话现在所在工作区的环境 id：记过别的环境的会话顺带改为跟随它（见
+ *   `CheckpointWarmPort.warm()`）。迁移与导入给；**同步不给**——环境 id 只在本机有意义，两台机器各补一条
+ *   自己的，同一条会话就会被来回推送。宿主把不认识的 id 当成"没有其余目录"，会话照常能用。
  * @returns 补上了几条、失败几条、这个宿主有没有那套动作。
  */
 export async function warmCheckpoints(
   ids: readonly string[],
   deps: WarmDeps,
   onProgress?: ProgressReporter,
+  environmentId?: string,
 ): Promise<WarmOutcome> {
   const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id !== ''))]
   // 一条都不用补时连端口都不探：纯推送、空计划这些路上不该多花一次宿主服务读取。
@@ -73,7 +77,7 @@ export async function warmCheckpoints(
   for (const [index, id] of unique.entries()) {
     onProgress?.({ phase: 'warm', total: unique.length, done: index, id, label: id })
     try {
-      await port.warm(id)
+      await port.warm(id, environmentId)
       warmed += 1
     } catch (error) {
       failures.push(`${id}：${reasonOf(error)}`)

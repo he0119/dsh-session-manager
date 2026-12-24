@@ -11,7 +11,7 @@ import { decompress } from 'fzstd'
 import type { AttachmentPort, AttachmentRef } from '../../../src/shared/attachments.ts'
 import { sessionDir } from '../../../src/shared/paths.ts'
 import { projectKey } from '../../../src/shared/project-key.ts'
-import { readRegistry, validateRegistry } from '../../../src/shared/registry.ts'
+import { mainDirectoryOf, readRegistry, validateRegistry } from '../../../src/shared/registry.ts'
 import type { DecodeAll, SessionHeader, SessionLogFile, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import {
   BUNDLE_FORMAT_VERSION,
@@ -32,6 +32,7 @@ import {
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { attachmentEvent, attachmentIdOf, makeAttachmentStore } from '../../fixtures/attachment-fixture.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -143,9 +144,9 @@ function manifestOf(bundle: Buffer): Record<string, unknown> {
 
 function emptyRegistry(): WorkspaceRegistryState {
   return {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: { workspaces: {} },
+    tables: { workspaces: {}, environments: {} },
   }
 }
 
@@ -305,7 +306,7 @@ test('导入：预览不写字节，应用后 cwd 被改写成目标工作区且
   const writtenRegistry = readRegistry(registryPath)
   assert.equal(validateRegistry(writtenRegistry).ok, true)
   assert.deepEqual(writtenRegistry.tables.workspaces['ws-target']?.sessionIds, ['session-a'])
-  assert.equal(writtenRegistry.tables.workspaces['ws-target']?.path, TO_CWD)
+  assert.equal(mainDirectoryOf(writtenRegistry, 'ws-target'), TO_CWD)
 })
 
 test('导入：目标 cwd 与日志原有 cwd 相同时逐字节不改写', async () => {
@@ -396,7 +397,7 @@ test('导入：目标目录的另一种拼写先归一（header 的 cwd 与注�
 
   assert.equal(plan.ok, true, plan.problems.join('; '))
   assert.equal(plan.entries[0]?.toCwd, to, '应用用的是归一之后的那个字符串')
-  assert.equal(plan.nextRegistry?.tables.workspaces['ws-target']?.path, to, '注册表那条记录的 path 也是它')
+  assert.equal(mainDirectoryOf(plan.nextRegistry!, 'ws-target'), to, '注册表里那个工作区的主目录也是它')
 
   const registryPath = join(targetRoot, '..', 'workspace.json')
   await applyImport(bundle, plan, { root: targetRoot, targetCwd: spelled, registry, registryPath, decodeAll })
@@ -809,4 +810,23 @@ test('导入：别的系统写下的 working-directory/change 跟着目标目录
   )
   // 正文里的旧路径照旧是历史事实
   assert.ok(written.includes(JSON.stringify(FROM_CWD).slice(1, -1)), '用户消息里提到的旧路径要原样保留')
+})
+
+test('planImport：keepMembership 时已有归属的会话不按目录改挂，没归属的照旧挂到目标', () => {
+  const source = writeSession(makeRoot('transfer-keep-source'), { id: 'session-a', cwd: FROM_CWD })
+  const bundle = readBundle(buildBundle([source]))
+  const registry = emptyRegistry()
+  registry.global.workspaceIds = ['ws-mine']
+  registry.tables = workspaceTables({
+    'ws-mine': { path: '/somewhere/else', title: 'mine', sessionIds: ['session-a'], createdAt: 'x', updatedAt: 'x' },
+  })
+  const options = { root: makeRoot('transfer-keep-target'), targetCwd: TO_CWD, registry }
+
+  const kept = planImport(bundle, { ...options, keepMembership: true })
+  assert.deepEqual(kept.created, ['session-a'], '日志照旧要写')
+  assert.equal(kept.registryChange, null, '归属不动')
+  assert.equal(planImport(bundle, options).registryChange?.added[0], 'session-a', '用户自己导入时听目标目录的')
+
+  registry.tables.workspaces['ws-mine']!.sessionIds = []
+  assert.deepEqual(planImport(bundle, { ...options, keepMembership: true }).registryChange?.added, ['session-a'])
 })

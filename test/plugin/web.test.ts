@@ -12,7 +12,7 @@ import { decompress } from 'fzstd'
 
 import { encodeSegment, projectionCacheDir, sessionDir } from '../../src/shared/paths.ts'
 import { projectKey } from '../../src/shared/project-key.ts'
-import { readRegistry, validateRegistry, writeRegistryAtomic } from '../../src/shared/registry.ts'
+import { workspaceStartingIn, readRegistry, validateRegistry, writeRegistryAtomic } from '../../src/shared/registry.ts'
 import { createRemoteWriteGate } from '../../src/operations/sync/remote-write.ts'
 import { createDavClient } from '../../src/operations/sync/dav.ts'
 import type { AttachmentPort, AttachmentRef } from '../../src/shared/attachments.ts'
@@ -24,6 +24,7 @@ import { API_PREFIX, createApiHandlers, readBody, registerWebRoutes, type ApiDep
 import { encodeRawFrame } from '../../src/shared/log/zstd-frame.ts'
 import { putRemoteSession, startDavFixture } from '../fixtures/dav-fixture.ts'
 import { sandboxDir } from '../fixtures/sandbox.ts'
+import { workspaceTables } from '../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 test('readBody：多块请求体拼成同一份字节', async () => {
@@ -55,13 +56,11 @@ function makeSandbox(name: string): Sandbox {
   mkdirSync(CWD_B, { recursive: true })
   const registryPath = join(base, 'workspace.json')
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-a'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-a': { path: CWD_A, title: 'a', sessionIds: ['session-a'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-      },
-    },
+    tables: workspaceTables({
+      'ws-a': { path: CWD_A, title: 'a', sessionIds: ['session-a'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+    }),
   }
   writeRegistryAtomic(registryPath, registry)
   return { base, sessionsRoot, registryPath, registry }
@@ -531,27 +530,20 @@ test('GET /state：子智能体 / 空白 / 已归档即使没在册也不是「�
   assert.equal(byId.get('session-archived')!['ungrouped'], false, '已归档在默认归档过滤下不显示')
 })
 
-test('GET /state：登记过、但目录已经改名的会话算「未分组」，工作区的成员表里也没有它', async () => {
+test('GET /state：目录已经改名的会话仍归原工作区，库里没有的登记不算成员', async () => {
   const sandbox = makeSandbox('web-state-stale-record')
-  // 目录不在了（真实库里的样子：改名 / 搬走之后那条登记还留在注册表里）。这条会话的 cwd **逐字就是**
-  // 那条记录的 path，但宿主建成员索引要先把它 realpath 出来——解析不出来就不算成员（见 accounting.ts）。
+  // 目录不在了（真实库里的样子：改名 / 搬走之后那条登记还留在注册表里）。归属只看登记，不看
+  // 目录：这条会话照旧是 ws-gone 的成员（见 accounting.ts）。登记了、库里却没有的那条才不算。
   const gone = join(sandbox.base, 'gone-dir')
   writeSession(sandbox.sessionsRoot, 'session-a', CWD_A, 1000)
   writeSession(sandbox.sessionsRoot, 'session-stale', gone, 1001)
   writeRegistryAtomic(sandbox.registryPath, {
     ...sandbox.registry,
     global: { ...sandbox.registry.global, workspaceIds: ['ws-gone', 'ws-a'] },
-    tables: {
-      workspaces: {
-        'ws-gone': {
-          ...sandbox.registry.tables.workspaces['ws-a']!,
-          path: gone,
-          title: 'gone',
-          sessionIds: ['session-stale'],
-        },
-        'ws-a': { ...sandbox.registry.tables.workspaces['ws-a']!, sessionIds: ['session-a'] },
-      },
-    },
+    tables: workspaceTables({
+      'ws-gone': { path: gone, title: 'gone', sessionIds: ['session-stale', 'session-deleted'], createdAt: 'x', updatedAt: 'x' },
+      'ws-a': { path: CWD_A, title: 'a', sessionIds: ['session-a'], createdAt: 'x', updatedAt: 'x' },
+    }),
   })
 
   const handlers = createApiHandlers(deps(sandbox))
@@ -560,14 +552,14 @@ test('GET /state：登记过、但目录已经改名的会话算「未分组」�
   const body = payload(captured)
   const sessions = body['sessions'] as Array<Record<string, unknown>>
   const byId = new Map(sessions.map((s) => [String(s['id']), s]))
-  assert.equal(byId.get('session-stale')!['ungrouped'], true, '登记还在，但目录没了：外壳那边就是「未分组」')
-  assert.equal(byId.get('session-a')!['ungrouped'], false, 'cwd 解析得出来且等于记录的 path 的才是真成员')
-  // 工作区那一栏报的是**认领**的那份（宿主发给渲染层的也是这份）：登记里 cwd 已经对不上的不算成员
+  assert.equal(byId.get('session-stale')!['ungrouped'], false, '目录没了不影响归属')
+  assert.equal(byId.get('session-a')!['ungrouped'], false, '登记在册的是成员')
+  // 工作区那一栏报的是**认领**的那份（宿主发给渲染层的也是这份）：库里已经没有的登记不算成员
   const workspaces = body['workspaces'] as Array<Record<string, unknown>>
   assert.deepEqual(
     workspaces.map((w) => [w['id'], w['sessionIds']]),
     [
-      ['ws-gone', []],
+      ['ws-gone', ['session-stale']],
       ['ws-a', ['session-a']],
     ],
   )
@@ -750,9 +742,9 @@ test('POST /import：预览不写入磁盘，应用后会话与注册表一起�
   rmSync(target.sessionsRoot, { recursive: true, force: true })
   mkdirSync(target.sessionsRoot, { recursive: true })
   writeRegistryAtomic(target.registryPath, {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: { workspaces: {} },
+    tables: { workspaces: {}, environments: {} },
   })
 
   const handlers = createApiHandlers(deps(target))
@@ -800,9 +792,9 @@ test('POST /import：应用之后请宿主把列表元数据折出来，补不�
   rmSync(target.sessionsRoot, { recursive: true, force: true })
   mkdirSync(target.sessionsRoot, { recursive: true })
   writeRegistryAtomic(target.registryPath, {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: { workspaces: {} },
+    tables: { workspaces: {}, environments: {} },
   })
 
   // 宿主那两条服务"能调但读不动"：这一步只补派生数据，应用必须照旧算成功。
@@ -1183,6 +1175,7 @@ test('POST /migrate：宿主持着的会话不搬，预览里报出 liveSkipped�
   writeRegistryAtomic(sandbox.registryPath, {
     ...sandbox.registry,
     tables: {
+      ...sandbox.registry.tables,
       workspaces: {
         'ws-a': { ...sandbox.registry.tables.workspaces['ws-a']!, sessionIds: ['session-a', 'session-b'] },
       },
@@ -1253,6 +1246,7 @@ test('POST /migrate：侧边栏不显示的会话搬不走、源工作区因此�
   writeRegistryAtomic(sandbox.registryPath, {
     ...sandbox.registry,
     tables: {
+      ...sandbox.registry.tables,
       workspaces: {
         'ws-a': { ...sandbox.registry.tables.workspaces['ws-a']!, sessionIds: ['session-a', 'session-blank'] },
       },
@@ -1461,7 +1455,7 @@ test('POST /migrate：mode=apply 真搬并回可回滚的备份；有那套动�
     ...base,
     refreshIndex: async (): Promise<void> => {
       const registry = readRegistry(sandbox.registryPath)
-      const target = Object.values(registry.tables.workspaces).find((record) => record.path === CWD_B)
+      const target = registry.tables.workspaces[workspaceStartingIn(registry, CWD_B) ?? '']
       calls.push(target?.sessionIds.join(',') ?? '没有 CWD_B 的工作区记录')
     },
   })

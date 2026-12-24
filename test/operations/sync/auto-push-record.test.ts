@@ -163,9 +163,9 @@ function makeMachine(name: string): { base: string; cwd: string; sessionsRoot: s
   mkdirSync(sessionsRoot, { recursive: true })
   const registryPath = join(root, 'workspace.json')
   writeRegistryAtomic(registryPath, {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: { workspaces: {} },
+    tables: { workspaces: {}, environments: {} },
   })
   return { base: root, cwd, sessionsRoot, registryPath }
 }

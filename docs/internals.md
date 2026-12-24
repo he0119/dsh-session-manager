@@ -11,12 +11,12 @@
 - [迁移会话是三件事同时改](../.agents/notes/implemented/architecture/2026-09-27-migration-rewrites-three-things.md)：
   宿主没有「移动一条会话」的 API，改 header 的 `cwd`、移动日志目录、改注册表缺一不可。
 - [启动不变式违反就报错，不降级](../.agents/notes/implemented/architecture/2026-09-27-startup-invariants-fail-fast.md)：
-  宿主启动时校验的四条，本插件在写前与写后各验一次。
+  宿主启动时校验的那几条，本插件在写前与写后各验一次。
 - [有损的 projectKey 会撞名，动手前先查](../.agents/notes/implemented/architecture/2026-09-27-lossy-project-key-collision.md)：
   `C:\x\y` 与 `C:\x-y` 编码结果相同，宿主的 `realpath` 检查抓不到。
 - [目标目录要写成宿主存的那个拼写](../.agents/notes/implemented/bug-fix/2026-10-04-landing-directory-is-the-hosts-spelling.md)：
-  宿主按 `fs.realpath` 归一后的字符串比工作区 `path` 与会话 `cwd`，另一种拼写（git 给的正斜杠、手输的
-  结尾分隔符）会变成一条成员表恒为空的工作区；归一在计划那一层，`planSync` / `planImport` /
+  宿主按 `fs.realpath` 归一后的字符串找「这个目录的工作区」，另一种拼写（git 给的正斜杠、手输的
+  结尾分隔符）会给同一个目录多建一个工作区；归一在计划那一层，`planSync` / `planImport` /
   `buildRelocationPlan` 三个入口共用 `canonicalDir()`。
 - [只重写第一个 frame](../.agents/notes/implemented/architecture/2026-09-27-only-the-first-frame-is-rewritten.md)
   与[写侧不依赖压缩器](../.agents/notes/implemented/architecture/2026-09-27-write-side-has-no-compressor.md)：
@@ -25,10 +25,10 @@
 - [生效模式如实探测，不假装即时生效](../.agents/notes/implemented/architecture/2026-09-27-effect-mode-tells-the-truth.md)
   与[改完注册表把活儿交给宿主自己做](../.agents/notes/implemented/architecture/2026-10-05-hand-the-change-to-the-host.md)：
   `src/shared/host/take-effect.ts` 拿到宿主那套动作（`hostRegistryPort()`：先按磁盘刷 header 缓存，再复用 / 新建
-  工作区、挂会话、摘会话、删空工作区）就把改动交给它自己做，拿不到就如实说这次改动需要重启 DSH。被
+  工作区、逐条先摘后挂、删空工作区）就把改动交给它自己做，拿不到就如实说这次改动需要重启 DSH。被
   回退的那条路（重挂加载条目）留在[否决记录](../.agents/notes/rejected/architecture/2026-10-05-reload-the-workspace-entry.md)里。
 - [宿主持着的会话不搬，但要说出来](../.agents/notes/implemented/bug-fix/2026-10-08-live-sessions-cannot-move.md)：
-  `ctx.sessions.list()` 里那条（活的）会话内存 header 还是旧 `cwd`，挂靠必被回绝，日志也不能搬；计划层
+  `ctx.sessions.list()` 里那条（活的）会话还带着写句柄和旧 `cwd` 的内存 header，日志不能搬；计划层
   因此按 `MigrateDeps.liveSessionIds()` 把它们摘出去，`liveSkipped` 一路报到工具返回值与界面，点名点到
   它们、或整个来源都活着时按 problem 拒绝。宿主没接住那一步时，这次算好的注册表整份写回文件
   （`restoreRegistry()`），"重启后一致"才成立。
@@ -249,7 +249,12 @@
 - [「未分组」就是外壳那一组](../.agents/notes/implemented/bug-fix/2026-09-28-ungrouped-means-the-sidebar-group.md)：
   一个名字一个定义，三处读同一个结论。
 - [「认领」是宿主那份成员表](../.agents/notes/implemented/bug-fix/2026-10-04-accounted-means-the-hosts-membership.md)：
-  注册表里的**登记**不算数，cwd 归一到记录 `path` 才算——判据只在 `src/shared/accounting.ts` 写一遍。
+  注册表里登记过、库里也真有这条会话才算，会话的 `cwd` 不参与——判据只在 `src/shared/accounting.ts`
+  写一遍。
+- [搬走的会话改为跟随目标工作区的环境](../.agents/notes/implemented/architecture/2026-12-24-moved-sessions-follow-the-target-environment.md)：
+  迁移与导入在日志末尾补一条 `environment/change`，同步不补。
+- [回滚 0.3 的备份时先换成版本 3](../.agents/notes/implemented/bug-fix/2026-12-24-old-registry-backups-are-converted.md)：
+  认不得的版本在搬任何文件之前拒绝。
 - [迁移的源就是你勾的那些会话](../.agents/notes/implemented/architecture/2026-10-13-source-is-what-you-tick.md)：
   勾选就是源（可以跨目录），目标目录在弹窗里选一次，**没有独立的迁移页**（那枚「迁移」挂在列表的
   动作行上）；`from` 参数与 `includeUnowned` 开关一并删掉。

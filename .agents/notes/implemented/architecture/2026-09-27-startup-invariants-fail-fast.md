@@ -7,16 +7,19 @@ Status: implemented
 宿主的 `WorkspaceRegistry` 在启动时走 `validateStoredState()` 校验已存状态，以下任一都让**启动失败**
 （报的是 `workspace domain is inconsistent: …`）：
 
-- 两个 workspace 记录的 `path` 相同；
+- 工作区的 `defaultEnvironmentId` 指向的环境不存在，或两个工作区指向同一个环境；
 - 同一个 `sessionId` 出现在多个工作区注册表里；
 - `global.workspaceIds` 有重复；
 - `global.workspaceIds` 的集合 != `tables.workspaces` 的键集合（顺序漂移）。
+
+主目录相同的两个工作区不算错误（宿主取顺序里的第一个），没人指向的环境也不算，宿主下次启动会删掉它。
 
 本插件是少数会**写**注册表的组件之一。
 
 ## Decision
 
-`validateRegistry()` 复刻这四条，`reHome()` 在操作**前**与操作**后**各校验一次。因此本插件不可能
+`validateRegistry()` 复刻这几条，另查注册表版本与每个环境的目录列表（宿主读文件时按模式校验，一条
+不合法整个领域就打不开），`reHome()` 在操作**前**与操作**后**各校验一次。因此本插件不可能
 产出让宿主起不来的注册表。
 
 写入口只有一条：`loadRegistryForWrite()` 在整条迁移链路的最前面（`runMigration()` 之前）先校验，
@@ -36,5 +39,6 @@ Status: implemented
 ## Consequences
 
 - `reHome()` 的前后校验让「迁移完成」与「迁移留下了合法状态」是同一件事。
-- 注册表被外部改坏时迁移会拒绝执行，而不是把坏状态搬着走——`test/shared/registry.test.ts` 把四条不变式
+- 注册表被外部改坏时迁移会拒绝执行，而不是把坏状态搬着走——`test/shared/registry.test.ts` 把这些不变式
   逐类钉住。
+- `reHome()` 新建工作区时连环境一起建，删工作区时连环境一起删，不靠宿主下次启动来清。

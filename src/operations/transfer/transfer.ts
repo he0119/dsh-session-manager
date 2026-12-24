@@ -963,6 +963,14 @@ export interface ImportOptions {
    * 的原 id。
    */
   rename?: ReadonlyMap<string, { newId: string; machine: string; time?: string }>
+  /**
+   * 已经登记在某个工作区里的会话保持原来的归属，不按 `targetCwd` 改挂。
+   *
+   * 同步拿远端那份**覆盖**本机时给：换的是内容，不是归属。会话属于哪个工作区与它的目录无关（见
+   * accounting.ts），按目录重挂会把它从用户放好的工作区里挪走。用户自己导入时不给——删掉再导入的
+   * 会话，旧登记可能还留着，那时该听用户选的目标。
+   */
+  keepMembership?: boolean
   now?: string
   newId?: string
   /**
@@ -1037,8 +1045,8 @@ export async function bundleTitlesAsync(
 export function planImport(bundle: SessionBundle, options: ImportOptions): ImportPlan {
   const { root, registry, title, decodeAll, now, newId } = options
   /*
-   * 目标目录换成宿主存的那个拼写：改写进 header 的 `cwd` 与注册表里那条记录的 `path` 都是它，两者
-   * 不一致时宿主认不出这条工作区（见 canonical-path.ts）。没有 cwd 的会话用不到它，空串照旧。
+   * 目标目录换成宿主存的那个拼写：改写进 header 的 `cwd` 与注册表里工作区的主目录都是它，
+   * 拼写不一致时宿主会当成两个目录（见 canonical-path.ts）。没有 cwd 的会话用不到它，空串照旧。
    */
   const targetCwd = canonicalDir(options.targetCwd)
   // 库那一遍扫描没有"第几条"可讲（它是整库的目录项，条数与包里的条数不是一回事）：报一段没有分母的，
@@ -1108,6 +1116,10 @@ export function planImport(bundle: SessionBundle, options: ImportOptions): Impor
 
   let nextRegistry: WorkspaceRegistryState | null = null
   let registryChange: RegistryChange | null = null
+  if (options.keepMembership === true && registry !== undefined) {
+    const owned = new Set(Object.values(registry.tables.workspaces).flatMap((record) => record.sessionIds))
+    rehomed.splice(0, rehomed.length, ...rehomed.filter((id) => !owned.has(id)))
+  }
   if (registry !== undefined && rehomed.length > 0) {
     try {
       const result = reHome(registry, { sessionIds: rehomed, toPath: targetCwd, title, now, newId })

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { hostCheckpointPort } from '../../../src/shared/host/ports.ts'
+import { hostCheckpointPort, hostRegistryPort } from '../../../src/shared/host/ports.ts'
 
 /** 只提供 `ctx.get(name)` 的最小假上下文，与 optionalService 的探测方式对上。 */
 function fakeCtx(services: Record<string, unknown>): unknown {
@@ -85,4 +85,85 @@ test('缺 cache.write：同样当作没有这套动作', () => {
     sessions: { get: () => undefined, prepare: () => ({}) },
   })
   assert.equal(hostCheckpointPort(ctx), undefined)
+})
+
+/** 一条日志里有 `events` 的已存会话；记下写进去的事件与每一步的先后。 */
+function storedSession(events: Array<{ type: string; data: unknown }>): { ctx: unknown; calls: string[]; log: unknown[] } {
+  const calls: string[] = []
+  const log: unknown[] = [...events]
+  const ctx = fakeCtx({
+    sessionProjectionCache: { write: async () => void calls.push('write') },
+    sessionData: {
+      open: async () => ({
+        get seq() {
+          return log.length
+        },
+        readEvents: async () => log,
+        append: (added: readonly unknown[]) => {
+          calls.push('append')
+          log.push(...added)
+        },
+        flush: async () => void calls.push('flush'),
+        close: async () => void calls.push('close'),
+      }),
+    },
+    sessions: {
+      get: () => undefined,
+      prepare: () => {
+        calls.push('prepare')
+        return {}
+      },
+    },
+  })
+  return { ctx, calls, log }
+}
+
+test('记过别的环境：在 prepare 之前补一条指向目标环境的 environment/change', async () => {
+  const stored = storedSession([
+    { type: 'environment/change', data: { id: 'env-old' } },
+    { type: 'turn/end', data: {} },
+  ])
+  await hostCheckpointPort(stored.ctx)!.warm('s-1', 'env-new')
+  assert.deepEqual(stored.calls, ['append', 'prepare', 'flush', 'write', 'close'])
+  const added = stored.log.at(-1) as { type: string; seq: number; data: unknown }
+  assert.deepEqual([added.type, added.seq, added.data], ['environment/change', 2, { id: 'env-new' }])
+})
+
+test('没记过环境、已经是目标环境、或没给目标：日志一条都不加', async () => {
+  const none = storedSession([{ type: 'turn/end', data: {} }])
+  await hostCheckpointPort(none.ctx)!.warm('s-1', 'env-new')
+  assert.equal(none.log.length, 1, '没记过的由宿主下一轮自己记')
+
+  const same = storedSession([
+    { type: 'environment/change', data: { id: 'env-old' } },
+    { type: 'environment/change', data: { id: 'env-new' } },
+  ])
+  await hostCheckpointPort(same.ctx)!.warm('s-1', 'env-new')
+  assert.equal(same.log.length, 2, '只看最后一条')
+
+  const sync = storedSession([{ type: 'environment/change', data: { id: 'env-other-machine' } }])
+  await hostCheckpointPort(sync.ctx)!.warm('s-1')
+  assert.equal(sync.log.length, 1, '同步不给目标，日志不能变，否则两台机器会来回推送')
+})
+
+test('刷新索引：两步之间不让出，活着但没落盘的会话不会有一刻不在索引里', async () => {
+  const index = new Set(['live'])
+  const seen: boolean[] = []
+  const ctx = fakeCtx({
+    sessionPersistence: { list: async () => [{ header: { id: 'stored' } }] },
+    workspaceRegistry: {
+      create: async () => ({ id: 'ws' }),
+      get: () => undefined,
+      delete: async () => true,
+      replaceHeaderIndex: (headers: Array<{ id: string }>) => {
+        index.clear()
+        for (const header of headers) index.add(header.id)
+        // 排在这一步之后的别的写入：看到的索引必须已经补齐。
+        queueMicrotask(() => seen.push(index.has('live')))
+      },
+      indexLiveSessions: () => void index.add('live'),
+    },
+  })
+  await hostRegistryPort(ctx)!.refreshIndex()
+  assert.deepEqual(seen, [true])
 })

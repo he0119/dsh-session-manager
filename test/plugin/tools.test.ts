@@ -15,7 +15,7 @@ import { decompress } from 'fzstd'
 import { createDavClient } from '../../src/operations/sync/dav.ts'
 import { projectionCacheDir } from '../../src/shared/paths.ts'
 import { projectKey } from '../../src/shared/project-key.ts'
-import { readRegistry } from '../../src/shared/registry.ts'
+import { mainDirectoryOf, readRegistry } from '../../src/shared/registry.ts'
 import { createRemoteWriteGate, type RemoteWriteGate } from '../../src/operations/sync/remote-write.ts'
 import { remoteBundlePath, remoteIndexPath } from '../../src/operations/sync/index.ts'
 import type { MigrateToolResult, PlanToolResult } from '../../src/operations/migrate/tool.ts'
@@ -36,6 +36,7 @@ import type { DecodeAll, WorkspaceRegistryState } from '../../src/shared/types.t
 import { encodeRawFrame } from '../../src/shared/log/zstd-frame.ts'
 import { putRemoteSession, startDavFixture } from '../fixtures/dav-fixture.ts'
 import { sandboxDir } from '../fixtures/sandbox.ts'
+import { workspaceTables } from '../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
 
@@ -108,14 +109,12 @@ function makeSandbox(name: string): Sandbox {
   const registryPath = join(base, 'dsh', 'storages', 'workspace.json')
   mkdirSync(join(base, 'dsh', 'storages'), { recursive: true })
   const registry: WorkspaceRegistryState = {
-    unit: { name: 'workspace', version: 2 },
+    unit: { name: 'workspace', version: 3 },
     global: { initialized: true, workspaceIds: ['ws-dl', 'ws-temp'], archivedSessionIds: [], pinnedSessionIds: [] },
-    tables: {
-      workspaces: {
-        'ws-dl': { path: fromDir, title: 'downloads', sessionIds: ['session-a', 'session-b'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-        'ws-temp': { path: toDir, title: 'temp', sessionIds: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-      },
-    },
+    tables: workspaceTables({
+      'ws-dl': { path: fromDir, title: 'downloads', sessionIds: ['session-a', 'session-b'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+      'ws-temp': { path: toDir, title: 'temp', sessionIds: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+    }),
   }
   writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n')
   return {
@@ -203,7 +202,7 @@ async function makeHost(
     const workspaces = new Map<string, { id: string; path: string; sessionIds: string[] }>()
     const state = typeof registryOption === 'object' ? registryOption : undefined
     for (const [id, rec] of Object.entries(state?.tables.workspaces ?? {})) {
-      workspaces.set(id, { id, path: rec.path, sessionIds: [...rec.sessionIds] })
+      workspaces.set(id, { id, path: mainDirectoryOf(state!, id)!, sessionIds: [...rec.sessionIds] })
     }
     let minted = 0
     const entityOf = (id: string): Record<string, unknown> | undefined => {
@@ -216,6 +215,12 @@ async function makeHost(
         },
         attachSession: async (sessionId: string) => {
           if (options.attachFails === true) throw new Error('假宿主：挂靠失败')
+          // 真宿主：还属于别的工作区就抛 WorkspaceSessionOwnedError，什么都不写。
+          for (const other of workspaces.values()) {
+            if (other !== rec && other.sessionIds.includes(sessionId)) {
+              throw new Error(`cannot attach session '${sessionId}': workspace '${other.id}' already accounts it`)
+            }
+          }
           options.onCall?.(`attach:${sessionId}`)
           if (!rec.sessionIds.includes(sessionId)) rec.sessionIds.push(sessionId)
         },
@@ -475,17 +480,17 @@ test('改完注册表交给宿主自己做：顺序、id 复核、失败退路',
   assert.equal(applied.takesEffect, 'immediate')
   assert.match(applied.summary, /无需重启 DSH/)
   assert.deepEqual(atRefresh, ['session-b,session-a'], '刷新必须在注册表写入磁盘之后发生')
-  // 复用已有工作区（同一个 id）→ 按计划顺序挂到末尾 → 源侧摘空 → 删掉空工作区
+  // 复用已有工作区（同一个 id）→ 逐条先从源侧摘、再按计划顺序挂到末尾 → 删掉空工作区
   assert.deepEqual(calls, [
     'refresh:1',
     'index-live',
     `reuse:${ok.toDir}`,
+    'detach:session-b',
     'attach:session-b',
     'move-end:session-b',
+    'detach:session-a',
     'attach:session-a',
     'move-end:session-a',
-    'detach:session-a',
-    'detach:session-b',
     'remove:ws-dl',
   ])
   assert.deepEqual(readRegistry(ok.registryPath).tables.workspaces['ws-temp']?.sessionIds, ['session-b', 'session-a'])
@@ -516,7 +521,7 @@ test('改完注册表交给宿主自己做：顺序、id 复核、失败退路',
   })) as MigrateToolResult
   assert.equal(degraded.applied, true, '宿主没接住不该把一次成功的迁移说成失败')
   assert.equal(degraded.takesEffect, 'restart-required')
-  assert.match(degraded.summary, /宿主没接住这次改动（假宿主：挂靠失败）/)
+  assert.match(degraded.summary, /宿主没接住这次改动（假宿主：挂靠失败/)
   assert.match(degraded.summary, /重启 DSH/)
   assert.ok(degraded.backupDir && existsSync(degraded.backupDir), '失败也不该顺手回滚')
   assert.deepEqual(readRegistry(bad.registryPath).tables.workspaces['ws-temp']?.sessionIds, ['session-b', 'session-a'])

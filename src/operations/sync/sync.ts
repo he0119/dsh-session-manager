@@ -73,7 +73,7 @@ import type { ProgressEvent, EffectOutcome, WarmOutcome, DecodeAll, WorkspaceReg
 import { type EffectDeps, takeEffectOnHostAll } from '../../shared/host/take-effect.ts'
 import type { TitleQuery } from '../../shared/log/session-title.ts'
 import type { ProjectionCacheReader } from '../../shared/library/projection-cache.ts'
-import { readRegistry, validateRegistry } from '../../shared/registry.ts'
+import { mainDirectoryOf, readRegistry, validateRegistry } from '../../shared/registry.ts'
 import { readBundleAsync, entryBytes, buildBundleAsync, type ImportOptions, planImport, applyImport, type SessionBundle, type ExportSource } from '../transfer/transfer.ts'
 import { type RemoteWriteGate, createRemoteWriteGate } from './remote-write.ts'
 
@@ -1241,17 +1241,18 @@ function readRegistryLoose(path: string): { registry?: WorkspaceRegistryState; p
 }
 
 /**
- * 本机的候选项目目录：会话的 cwd + 注册表里登记的工作区路径（去重、排序）。
+ * 本机的候选项目目录：会话的 cwd + 注册表里各工作区的主目录（去重、排序）。
  *
- * 为什么是这两处：会话的 cwd 是"我在这儿干过活"的地方，注册表路径是"我把它当工作区"的地方——一个
+ * 为什么是这两处：会话的 cwd 是"我在这儿干过活"的地方，工作区主目录是"我把它当工作区"的地方——一个
  * 项目只要在这里出现过，就能被认出来。排序是为了让"同一个身份认到哪个根"这件事有确定答案。
  */
 function repoCandidates(deps: SyncDeps, local: readonly DiscoveredSession[]): string[] {
   const dirs = new Set<string>()
   for (const session of local) if (session.cwd !== undefined && session.cwd !== '') dirs.add(session.cwd)
   const loose = readRegistryLoose(deps.registryPath)
-  for (const record of Object.values(loose.registry?.tables.workspaces ?? {})) {
-    if (typeof record.path === 'string' && record.path !== '') dirs.add(record.path)
+  for (const id of loose.registry?.global.workspaceIds ?? []) {
+    const path = mainDirectoryOf(loose.registry!, id)
+    if (path !== undefined) dirs.add(path)
   }
   return [...dirs].sort()
 }
@@ -2200,6 +2201,7 @@ export async function applyPreparedSync(
         const importOptions: ImportOptions & { decodeAll: DecodeAll } = {
           root: deps.sessionsRoot,
           targetCwd: entry.toCwd ?? '',
+          keepMembership: true,
           ...(registry === undefined ? {} : { registry }),
           registryPath: deps.registryPath,
           decodeAll: deps.decodeAll,

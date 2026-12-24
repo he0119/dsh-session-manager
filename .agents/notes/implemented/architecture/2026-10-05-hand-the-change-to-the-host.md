@@ -34,11 +34,12 @@ Status: implemented
 
 1. **先让它按磁盘重看一眼**：`sessionPersistence.list()` 拿全部 header → `replaceHeaderIndex()` →
    `indexLiveSessions()`。这正是宿主自己 `[Service.init]()` 在"表里已经有工作区"时做的两步。必须先做，
-   否则下一步的 `attachSession()` 会拿缓存里的旧 `cwd` 校验，直接抛
-   `its cwd resolves to '<旧路径>'`；
+   否则宿主下一次写工作区记录时，会把索引里没有的会话（刚落进库里的那些）从成员里剔掉。
+   两步之间不能让出事件循环：活着但还没落盘的会话正好缺在中间；
 2. **再让它自己改**：`create(path, title)`（同一条路径幂等，已有就返回同一个工作区）→ 逐条
-   `attachSession()`（它**前插**，所以紧跟一次 `insertSessionBefore(id)` 挪到末尾，顺序才与预览一致）
-   → 逐条 `detachSession()` → 源侧成员为空才 `delete()`。这几件事宿主自己会写入磁盘、也会通知界面，
+   先 `detachSession()` 再 `attachSession()`（一条会话还属于别的工作区时，宿主抛
+   `WorkspaceSessionOwnedError`；它**前插**，所以紧跟一次 `insertSessionBefore(id)` 挪到末尾，顺序才与
+   预览一致）。挂不上就立刻把这条挂回源侧原来的位置，不让它两头都不属于 → 源侧成员为空才 `delete()`。这几件事宿主自己会写入磁盘、也会通知界面，
    侧边栏因此不用刷新就变。
 
 硬约束由代码把守，不靠"应该不会"：
@@ -65,10 +66,10 @@ Status: implemented
 之后，它手里那份就比磁盘旧。这种抹除照样一路成功，`registryRestored` 那条失败路径根本不会走到。所以
 接受之后要再拿计划（`options.registry`）与盘上那份比一次：`missingMemberships()` 找出"计划里有、盘上
 整份都没有"的归属，`restoreMemberships()` 让宿主按磁盘重看一眼再重新挂一遍——它的挂靠会立刻写入磁盘，
-磁盘与侧边栏一起回到这次的结果上，不用重启。它不认的那几条（盘上早就没有这条会话的悬空登记、header
-的 `cwd` 与记录对不上的）**不写回文件**，只如实报进 `EffectOutcome.membershipsUnrecognized`：写回去
+磁盘与侧边栏一起回到这次的结果上，不用重启。它不认的那几条（盘上早就没有这条会话的悬空登记）**不写回文件**，只如实报进 `EffectOutcome.membershipsUnrecognized`：写回去
 只会让它下次写入磁盘再抹一次，而且那本来就不是"归属丢了"（顺带清理悬空登记是另一条路的事）。
-按目录比而不是按工作区 id 比——新建的工作区由宿主分配 id，计划里那个只是预测值。
+只问这条会话还有没有主，不比工作区 id——新建的工作区由宿主分配 id，计划里那个只是预测值；要挂回时
+原来那个工作区还在就用它，不在才按目录找。
 
 ## Alternatives considered
 
