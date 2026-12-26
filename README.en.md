@@ -42,7 +42,7 @@ After the restart the sidebar gains a **Session management** icon that opens as 
 | Entry point | What it is for |
 |---|---|
 | **Session management** in the sidebar | Select sessions to archive, retitle, migrate, export or delete. The page header offers sync, Import, Restore, Settings, Help and Refresh |
-| The **Sync** section on the plugin page | Configure the WebDAV URL, machine ID, credentials, path mapping and automatic sync. **Settings** in the page header opens the plugin page |
+| The **Sync** section on the plugin page | Configure the WebDAV URL, machine ID, credentials, path mapping, workspaces left out of sync and automatic sync. **Settings** in the page header opens the plugin page |
 | 6 model tools | Just say "move this project's sessions to `~/dev/xxx`" and let the model preview first, apply second |
 
 Browse by project on the left, or search by name or ID and filter by category above the session

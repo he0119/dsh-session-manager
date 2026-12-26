@@ -26,6 +26,7 @@ test('自动表单：草稿如实读回，缺省是"关"', () => {
     machineId: '',
     username: '',
     mapping: [],
+    exclude: [],
     timeoutMs: '',
     auto: 'off',
   })
@@ -81,8 +82,8 @@ test('自动推送表单：草稿只剩开关这一格，没有间隔可填', ()
    */
   assert.deepEqual(
     Object.keys(draftFrom({ autoPush: true })).sort(),
-    // 自动只剩一个值（三选一），间隔那一栏早跟着兜底定时器一起删了。
-    ['auto', 'machineId', 'mapping', 'timeoutMs', 'url', 'username'],
+    // 自动只剩一个值（三选一），间隔那一栏早跟着兜底定时器一起删了；`exclude` 是「不同步的工作区」。
+    ['auto', 'exclude', 'machineId', 'mapping', 'timeoutMs', 'url', 'username'],
   )
   // 超时那一栏的判据照旧（它跟自动推送无关，别被这次删改带走）。
   assert.deepEqual(draftProblems({ ...draftFrom({}), timeoutMs: '0' }), [{ code: 'timeoutNotPositive' }])

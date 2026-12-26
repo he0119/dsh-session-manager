@@ -335,7 +335,7 @@ function deps(
 }
 
 /**
- * `/meta` 那七项：界面在清单回来之前要画的就是它们。
+ * `/meta` 那八项：界面在清单回来之前要画的就是它们。
  *
  * 单独列出来是为了"两份取值必须一致"那条断言（见下面两个用例）：一组键、一处来源，漂了就红。
  */
@@ -347,6 +347,7 @@ const META_KEYS = [
   'retitleAvailable',
   'attachments',
   'sync',
+  'workspaceDirs',
 ] as const
 
 test('GET /meta：位置与能力位先答出来，一条会话都不读', async () => {
@@ -385,6 +386,8 @@ test('GET /meta：位置与能力位先答出来，一条会话都不读', async
     // 同理没给 `attachments`：界面据此不在"没有会话要搬"时提附件对象那一趟。
     attachments: false,
     sync: { url: 'https://dav.example/dsh', machineId: 'laptop', mappings: 2 },
+    // 设置页「不同步的工作区」那一栏的候选：注册表里登记的目录。
+    workspaceDirs: [{ path: CWD_A, title: 'a' }],
   })
   assert.equal(touched, 0, '/meta 不该读标题、也不该问项目身份')
 
@@ -396,6 +399,35 @@ test('GET /meta：位置与能力位先答出来，一条会话都不读', async
   )['GET /meta']!(fakeReq('GET', `${API_PREFIX}/meta`), bare.res)
   assert.equal(bare.captured.status, 200)
   assert.equal(payload(bare.captured)['sessionsRoot'], gone)
+})
+
+test('GET /meta 的 workspaceDirs：按注册表顺序去重；注册表读不到时是空表', async () => {
+  const sandbox = makeSandbox('web-meta-dirs')
+  const stamp = { createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }
+  // 两个工作区的主目录可以相同（ws-a 与 ws-c）：候选里只该出现一次。
+  writeRegistryAtomic(sandbox.registryPath, {
+    ...sandbox.registry,
+    global: { ...sandbox.registry.global, workspaceIds: ['ws-b', 'ws-a', 'ws-c'] },
+    tables: workspaceTables({
+      'ws-a': { path: CWD_A, title: 'a', sessionIds: [], ...stamp },
+      'ws-b': { path: CWD_B, title: 'b', sessionIds: [], ...stamp },
+      'ws-c': { path: CWD_A, title: 'c', sessionIds: [], ...stamp },
+    }),
+  })
+  const read = async (): Promise<unknown> => {
+    const { res, captured } = fakeRes()
+    await createApiHandlers(deps(sandbox))['GET /meta']!(fakeReq('GET', `${API_PREFIX}/meta`), res)
+    assert.equal(captured.status, 200)
+    return payload(captured)['workspaceDirs']
+  }
+  assert.deepEqual(await read(), [
+    { path: CWD_B, title: 'b' },
+    { path: CWD_A, title: 'a' },
+  ])
+
+  // 注册表不在：候选没有就没有，位置与能力位照样答得出来。
+  rmSync(sandbox.registryPath)
+  assert.deepEqual(await read(), [])
 })
 
 test('/state 与 /meta：同一批字段是同一份取值（界面按"超集"读它）', async () => {
@@ -456,7 +488,7 @@ test('/state 与 /meta：同一批字段是同一份取值（界面按"超集"�
     assert.deepEqual(
       Object.fromEntries(META_KEYS.map((key) => [key, state[key]])),
       meta,
-      `/state 是 /meta 的超集：这七项必须逐字相同（${configuration.name}）`,
+      `/state 是 /meta 的超集：这八项必须逐字相同（${configuration.name}）`,
     )
     // 反过来：清单只在那一份里
     assert.deepEqual(meta['sessions'], undefined)

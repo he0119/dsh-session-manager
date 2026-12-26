@@ -38,7 +38,7 @@ import type { EffectMode, CheckpointWarmPort, DecodeAll, HostRegistryPort, Progr
 import { lastRunView, type SyncRunRecord } from './operations/sync/sync-state.ts'
 import { createRemoteWriteGate, type RemoteWriteGate } from './operations/sync/remote-write.ts'
 import { readBody, sendEvent, sendEventStream, sendJson, streamResult } from './shared/http/respond.ts'
-import { loadRegistry, summarizeSessions, summarizeWorkspaces } from './shared/http/view.ts'
+import { loadRegistry, summarizeSessions, summarizeWorkspaces, workspaceDirsOf, type WorkspaceDir } from './shared/http/view.ts'
 import { createSessionMetaResolver, type SessionMeta } from './shared/visibility.ts'
 
 /** 本插件占用的路由前缀。 */
@@ -124,6 +124,8 @@ interface MetaFacts {
    * 记着"这几栏合起来才是同一个东西"。
    */
   sync: (SyncInfo & { lastRun?: SyncRunRecord }) | null
+  /** 注册表里登记的工作区目录：设置页「不同步的工作区」那一栏的候选（见 `workspaceDirsOf()`）。 */
+  workspaceDirs: WorkspaceDir[]
 }
 
 /** 依赖（都可注入，便于测试）。 */
@@ -402,6 +404,8 @@ export function createApiHandlers(deps: ApiDeps): Record<string, (req: IncomingM
     // 同步卡片：没有配置就是 null（界面据此说明"没配置 sync.url"，而不是画一个点了没反应的按钮）。
     // 配了的话顺手带上上一次同步的结论（手动那趟或后台那一轮）——页头那枚状态据此说"多久以前、成没成"。
     sync: withLastRun(deps.syncInfo?.(), deps.syncRun?.read()),
+    // 设置页填「不同步的工作区」时的候选：只读注册表，不扫库。
+    workspaceDirs: workspaceDirsOf(loadRegistry(paths.registryPath).registry),
   })
 
   const meta = async (_req: IncomingMessage, res: ServerResponse): Promise<void> => {

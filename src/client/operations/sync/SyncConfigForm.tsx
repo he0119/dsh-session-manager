@@ -46,6 +46,8 @@ import {
   type SyncFormSnapshot,
 } from './syncForm.ts'
 import type { Translate } from '../../shared/i18n/locales.ts'
+import { directoryTargetRows } from '../../shared/logic/planRows.ts'
+import { CandidatePanel } from '../../shared/ui/CandidatePanel.tsx'
 
 /** 问题的文案：码 → 句子（这一层才有语言）。 */
 function problemText(problem: MappingProblem, t: Translate): string {
@@ -157,12 +159,22 @@ export function SyncConfigForm({
   t,
   onSaved,
   remoteCwds = [],
+  localWorkspaces,
   machineDefault,
 }: {
   t: Translate
   onSaved?: () => void
   /** 上次同步的计划里见过的远端 cwd：给"远端"那一栏当候选，省得手抄一条长路径。 */
   remoteCwds?: readonly string[]
+  /**
+   * 这台机器上登记的工作区（目录与名称）：给「不同步的工作区」那一栏当候选。
+   *
+   * 与 `remoteCwds` 分开两份：两栏问的不是同一件事——一栏是"别人记下的路径"，一栏是"我这台机器上的目录"。
+   * 混成一份候选，用户很可能把别的机器的盘符填进排除表，那一条在这儿永远匹配不上。
+   *
+   * 必填：漏传时那一栏只是悄悄没有候选，页面上看不出少了东西，所以让类型检查来拦。
+   */
+  localWorkspaces: ReadonlyArray<{ readonly path: string; readonly title: string }>
   /**
    * 机器名那一栏的**缺省值**（宿主解析出来的：没配就是主机名）。
    *
@@ -190,6 +202,8 @@ export function SyncConfigForm({
   const [testResult, setTestResult] = React.useState<SyncTestResponse | null>(null)
   /** 那次测试请求本身没走通（宿主没配同步、连接断了）时的原话；与上面的"测出来的结论"是两件事。 */
   const [testError, setTestError] = React.useState<string | undefined>(undefined)
+  /** 「不同步的工作区」里开着候选面板的那一行；-1 = 都收着（同一时刻只开一份）。 */
+  const [pickingExclude, setPickingExclude] = React.useState(-1)
 
   // 订阅：宿主那边配置一变（别处改了同一份文档、或保存被接受）就重新投影。没装读写面时订阅不了，
   // 也就没有别的来路会改这一份，因此不必假装订阅。
@@ -202,7 +216,8 @@ export function SyncConfigForm({
   const section = syncSectionOf(snapshot)
   React.useEffect(() => {
     setDraft((current) => current ?? draftFrom(syncSectionOf(api?.getSnapshot())))
-  }, [api, section.url, section.machineId, section.username, section.timeoutMs, section.mapping])
+    // 依赖里带着 `excludeWorkspaces`：磁盘上那一项变了（这一份或别的窗口改的），没草稿的时候草稿要跟着走。
+  }, [api, section.url, section.machineId, section.username, section.timeoutMs, section.mapping, section.excludeWorkspaces])
 
   // 密码写进哪个引用名由**插件配置**决定（表单上没有那一栏，与官方那些要密钥的卡片同一个标准：
   // 卡片问"密码是什么"，"放在哪个名字下"是配置的事）。配置里换了引用名，下一帧就按新名字问状态。
@@ -270,6 +285,24 @@ export function SyncConfigForm({
     setFailed(false)
     clearTest()
     setDraft({ ...view, mapping: view.mapping.filter((_row, at) => at !== index) })
+  }
+  /** 改第 n 个排除目录（只动草稿，保存才写）。 */
+  const editExclude = (index: number, text: string): void => {
+    setFailed(false)
+    clearTest()
+    setDraft({ ...view, exclude: view.exclude.map((row, at) => (at === index ? text : row)) })
+  }
+  const addExclude = (): void => {
+    setFailed(false)
+    clearTest()
+    setDraft({ ...view, exclude: [...view.exclude, ''] })
+  }
+  const removeExclude = (index: number): void => {
+    setFailed(false)
+    clearTest()
+    setDraft({ ...view, exclude: view.exclude.filter((_row, at) => at !== index) })
+    // 行号跟着变了：收起面板，免得它开到下一行去。
+    setPickingExclude(-1)
   }
   const editPassword = (text: string): void => {
     setFailed(false)
@@ -446,6 +479,78 @@ export function SyncConfigForm({
           {/* 加一行空映射：动作行上的动作，走官方 outline。 */}
           <Button variant="outline" size="sm" onClick={addMapping}>
             {t('sync.map.add')}
+          </Button>
+        </div>
+      </div>
+
+      {/*
+       * 「不同步的工作区」：紧跟在映射表后面，因为两者回答的是同一类问题——"哪些目录参与"（映射是"远端那个
+       * 目录落到本机哪儿"，这一栏是"本机这块目录根本不参与"）。
+       *
+       * 让它**按本机路径填**而不是选一台机器的某个工作区：排除是每台机器自己的事（`E:\R9000X` 只在那台
+       * 机器上存在），列表里摆一份"别的机器的工作区"只会让用户以为改了这里两台都会变。
+       */}
+      <div className="dsm-settingColumn">
+        <span className="dsm-settingText">
+          <span className="dsm-settingLabel">{t('sync.field.exclude')}</span>
+          <span className="dsm-settingNote">{t('sync.field.excludeHint')}</span>
+        </span>
+        {view.exclude.length === 0 && <span className="dsm-settingNote">{t('sync.field.excludeEmpty')}</span>}
+        {view.exclude.length > 0 && (
+          <div className="dsm-mapRows">
+            {view.exclude.map((row, index) => (
+              <React.Fragment key={index}>
+                <div className="dsm-mapRow">
+                  <Input
+                    className="dsm-settingInput"
+                    type="text"
+                    aria-label={t('sync.exclude.label', { line: index + 1 })}
+                    placeholder="/opt/work/scratch"
+                    value={row}
+                    onChange={(event) => editExclude(index, event.target.value)}
+                  />
+                  {/*
+                    从登记过的工作区里挑：点开的是迁移 / 导入那两处目录字段用的同一份候选面板。不用原生
+                    datalist——那份下拉由浏览器画，字体、间距与深浅主题都不受控，也只放得下一串路径。
+                    一个工作区都没登记时不摆这枚按钮，手填照旧。
+                  */}
+                  {localWorkspaces.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`${t('sync.exclude.label', { line: index + 1 })}：${t('sync.exclude.pick')}`}
+                      aria-expanded={pickingExclude === index}
+                      onClick={() => setPickingExclude(pickingExclude === index ? -1 : index)}
+                    >
+                      {t('sync.exclude.pick')}
+                    </Button>
+                  )}
+                  {/* 删掉这一行：只改草稿，不动已保存的配置。 */}
+                  <Button variant="outline" size="sm" onClick={() => removeExclude(index)}>
+                    {t('sync.exclude.remove')}
+                  </Button>
+                </div>
+                {pickingExclude === index && (
+                  <CandidatePanel
+                    t={t}
+                    label={t('sync.exclude.label', { line: index + 1 })}
+                    rows={directoryTargetRows(localWorkspaces)}
+                    value={row}
+                    noMatch={t('sync.exclude.noMatch')}
+                    onPick={(path) => {
+                      editExclude(index, path)
+                      setPickingExclude(-1)
+                    }}
+                    onClose={() => setPickingExclude(-1)}
+                  />
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+        <div className="dsm-controls">
+          <Button variant="outline" size="sm" onClick={addExclude}>
+            {t('sync.exclude.add')}
           </Button>
         </div>
       </div>

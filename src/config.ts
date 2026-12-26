@@ -55,6 +55,21 @@ export interface SyncConfig {
   passwordRef?: string
   /** 显式映射：远端 `cwd` → 本机目录（`/home/alice/dev/proj: /opt/work/proj`）。 */
   mapping?: Record<string, string>
+  /**
+   * **不同步**的工作区目录（本机路径，可写多条；子目录一起算）。
+   *
+   * 判据落在会话 header 的 `cwd` 上：`cwd` 落在这几个目录里的会话，这一趟既不上传、也不会被拉进来，
+   * 也不跟着别的机器那次删除走。典型用处是"这块目录只属于这台机器"——别的机器上的临时产物、
+   * 体量太大不想过网的库、或者干脆不想让它出现在别人的清单里。
+   *
+   * 只描述**这台机器**：同一批会话在别的机器上要不要同步，由那台机器自己的这一项决定（远端索引里没有
+   * "谁排除了什么"这件事，排除是本机的过滤，不是远端的状态）。
+   *
+   * 与 `mapping` 的关系：两件事互不替代。`mapping` 管"远端那条会话落到本机哪儿"，这一项管"本机这块
+   * 目录参不参与"。拉取那一侧也看它——目标目录落在排除表里时那条不拉，否则排除只挡住了上传、
+   * 一键同步又会把刚排除的那些从远端拉回来（同一条会话在两台机器上来回跑）。
+   */
+  excludeWorkspaces?: string[]
   /** 单次请求超时（毫秒），缺省 30000。 */
   timeoutMs?: number
   /**
@@ -156,6 +171,7 @@ export const SyncConfigSchema = z
     username: z.string(),
     passwordRef: z.string().role('credential-ref'),
     mapping: z.dict(z.string()),
+    excludeWorkspaces: z.array(z.string()),
     timeoutMs: z.number().step(1).min(1),
     autoPush: z.boolean(),
     autoSync: z.boolean(),

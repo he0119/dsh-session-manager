@@ -117,6 +117,11 @@
   逐条会话各占清单一行。从别处导入的会话（`deepseek-chat-export`）除外：它们引用的非图片文件是导入器
   算出来的合成引用，没有字节可等，不报也不点名（见
   [导入会话的合成附件引用不算「缺附件」](../.agents/notes/implemented/bug-fix/2026-11-17-imported-sessions-skip-their-missing-attachments.md)）。
+- [同步时可以按工作区排除](../.agents/notes/implemented/feature/2026-12-22-exclude-workspaces-from-sync.md)：
+  `sync.excludeWorkspaces` 里的目录（含子目录）下的会话不推、不拉、不整理、不补附件，别的机器删掉
+  它们也不会连带删本机这份；判定看的是**落地目录**（拉取一侧比映射之后的本机目录），路径按段比、
+  大小写按平台折叠。被排掉的会话单独记 `excluded`，既不算空白会话，也不算这一趟"没做到"。排除不撤
+  已经交出去的那份：自己索引里的条目与包留着，别的机器照旧拉得到上次同步的版本。
 - [删除跟着墓碑走](../.agents/notes/implemented/feature/2026-11-15-deletion-travels-with-the-tombstone.md)：
   删除原来只删本机，远端各机器格子里那份还在，下一次同步就把它当「远端有、本机没有」重新拉回来。
   现在删除可以连远端一起删（删自己那一格的包），并在自己那份索引里留一条删除记录（`deleted`）；

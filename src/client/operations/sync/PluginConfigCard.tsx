@@ -35,9 +35,10 @@ export interface PluginConfigCardProps {
  */
 export function PluginConfigCard({ view, t }: PluginConfigCardProps): React.ReactElement | null {
   /**
-   * 宿主事实（只取 `/meta`，不扫库）：只为机器名那一栏的灰字——宿主解析出来的缺省值。
+   * 宿主事实（只取 `/meta`，不扫库）：机器名那一栏的灰字（宿主解析出来的缺省值），以及「不同步的
+   * 工作区」那一栏的候选（这台机器上登记的工作区目录）。
    *
-   * 读不到就不给：表单自己会说"留空用主机名"，不会因为一条提示读失败就整格空着。
+   * 读不到就不给：表单自己会说"留空用主机名"，排除那一栏退回手填，不会因为提示读失败就整格空着。
    */
   const [meta, setMeta] = React.useState<MetaResponse>()
   React.useEffect(() => {
@@ -47,7 +48,7 @@ export function PluginConfigCard({ view, t }: PluginConfigCardProps): React.Reac
         if (alive) setMeta(next)
       },
       () => {
-        // 读不到就算了：那只是灰字。
+        // 读不到就算了：那只是灰字与候选。
       },
     )
     return () => {
@@ -72,6 +73,7 @@ export function PluginConfigCard({ view, t }: PluginConfigCardProps): React.Reac
       <SyncConfigForm
         t={t}
         remoteCwds={[]}
+        localWorkspaces={meta?.workspaceDirs ?? []}
         {...(meta?.sync == null ? {} : { machineDefault: meta.sync.machineId })}
         onSaved={() => panelEvents.refresh()}
       />

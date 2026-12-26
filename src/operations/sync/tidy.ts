@@ -8,6 +8,7 @@ import { type FileFingerprint, relation } from './fingerprint.ts'
 import { type RemoteLibrary, readRemoteLibrary, remoteBundlePath, machineDirName, remoteIndexPath, indexPayload, SYNC_NAMESPACE_DIR, SYNC_BUNDLE_EXT } from './index.ts'
 import { SYNC_ATTACHMENTS_DIR } from './attachments.ts'
 import { longerSide, type SyncDeps } from './sync.ts'
+import { isInExcludedWorkspace, normalizeExcludeWorkspaces, pathsCaseInsensitive } from './settings.ts'
 import type { ProgressReporter, ProgressEvent } from '../../shared/types.ts'
 
 /** 整理远端时的一条：自己那一格里哪个包可以删、留下的那份在哪一格。 */
@@ -51,14 +52,30 @@ export interface SyncTidyResult {
  * 为什么排序用码位比较而不是拼写习惯：`machines` 那份列表就是按 `.sort()` 排的，两处用同一套比较，
  * 两台机器才算出同一个"谁留下"。判断不是对称的就会互相删，最后远端一份都没有。
  *
+ * 「不同步的工作区」里的会话不参与：被排除的会话仍留在索引里（别的机器还拉得到已经同步过的版本），
+ * 但本机不再动它——不算被谁的副本取代，也不因为别人的副本更全就删它。
+ *
  * @param remote 读回来的远端库（各机器格的索引都在 `indexes` 里）。
  * @param machineId 这台机器的标识（它那一格的目录名由 `machineDirName()` 算）。
+ * @param options.excludeWorkspaces 这台机器的「不同步的工作区」；条目 `cwd` 落在其中（含子目录）就不动它。
+ * @param options.excludeIds 这一轮明定为排除的会话 id（拉取目标落进排除目录的那类也算了）。
+ * @param options.caseInsensitivePaths 比路径时是否折叠大小写（缺省按平台）。
  * @returns 要删的条目与它们的字节数合计；自己那一格还没建时是空的。
  */
-export function planTidy(remote: RemoteLibrary, machineId: string): TidyPlan {
+export function planTidy(
+  remote: RemoteLibrary,
+  machineId: string,
+  options: {
+    excludeWorkspaces?: readonly unknown[]
+    excludeIds?: ReadonlySet<string>
+    caseInsensitivePaths?: boolean
+  } = {},
+): TidyPlan {
   const mine = machineDirName(machineId)
   const index = remote.indexes.get(mine)
   if (index === undefined) return { entries: [], bytes: 0 }
+  const caseInsensitive = options.caseInsensitivePaths ?? pathsCaseInsensitive()
+  const excludeRoots = normalizeExcludeWorkspaces(options.excludeWorkspaces, { caseInsensitive })
   /** 同一个 id 在别的格子里的副本。 */
   const rivals = new Map<string, Array<{ machine: string; files: FileFingerprint[] }>>()
   for (const [machine, other] of remote.indexes) {
@@ -73,6 +90,8 @@ export function planTidy(remote: RemoteLibrary, machineId: string): TidyPlan {
   const entries: TidyEntry[] = []
   let bytes = 0
   for (const entry of index.entries) {
+    if (options.excludeIds?.has(entry.id) === true) continue
+    if (entry.cwd !== undefined && isInExcludedWorkspace(entry.cwd, excludeRoots, { caseInsensitive })) continue
     const others = rivals.get(entry.id)
     if (others === undefined) continue
     const size = entry.files.reduce((sum, file) => sum + file.bytes, 0)
@@ -134,7 +153,7 @@ export async function runTidy(
   }
   const remote = await readRemoteLibrary(deps.dav, deps.settings)
   problems.push(...remote.problems)
-  const plan = planTidy(remote, deps.settings.machineId)
+  const plan = planTidy(remote, deps.settings.machineId, { excludeWorkspaces: deps.settings.excludeWorkspaces })
   const ownDir = machineDirName(deps.settings.machineId)
   const own = remote.indexes.get(ownDir)
   // 已知的包 = 索引里留下的 + 这一趟正要删的（少算后一半，刚删掉的会又被当成孤儿删一遍）。
@@ -207,8 +226,16 @@ export async function runTidy(
  *
  * 只报数不列清单：界面那一个勾选框只需要"有多少"，真要逐条看的话用 `planTidy()` 自己算一份。
  */
-export function tidySummary(remote: RemoteLibrary, machineId: string): { count: number; bytes: number } {
-  const plan = planTidy(remote, machineId)
+export function tidySummary(
+  remote: RemoteLibrary,
+  machineId: string,
+  options: {
+    excludeWorkspaces?: readonly unknown[]
+    excludeIds?: ReadonlySet<string>
+    caseInsensitivePaths?: boolean
+  } = {},
+): { count: number; bytes: number } {
+  const plan = planTidy(remote, machineId, options)
   return { count: plan.entries.length, bytes: plan.bytes }
 }
 

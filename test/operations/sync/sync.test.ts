@@ -930,6 +930,99 @@ test('sync：端到端——A 推送、B 拉取，cwd 改写成 B 的路径且�
   }
 })
 
+// ── 不同步的工作区：应用之后远端留下什么 ────────────────────────────────────────
+
+test('同步：被排除的工作区不再推拉，但已同步的条目留在自己索引里，别的机器照旧拉得到', async () => {
+  rmSync(SANDBOX, { recursive: true, force: true })
+  mkdirSync(SANDBOX, { recursive: true })
+  const fixture = await startDavFixture({ root: join(SANDBOX, 'dav-exclude-keep') })
+  const dav = createDavClient({ baseUrl: fixture.url })
+  const a = makeMachine('exclude-keep-a')
+  const b = makeMachine('exclude-keep-b')
+  const c = makeMachine('exclude-keep-c')
+  const gitNone: GitRunner = async () => {
+    throw new Error('没有身份可用')
+  }
+  const configA = settings(a, { machineId: 'robot-a' })
+  const excludedA = settings(a, { machineId: 'robot-a', excludeWorkspaces: [a.cwd] })
+  const configB = settings(b, { machineId: 'robot-b', mapping: { [a.cwd]: b.cwd } })
+  const configC = settings(c, { machineId: 'robot-c', mapping: { [a.cwd]: c.cwd, [b.cwd]: c.cwd } })
+  const cellA = join(fixture.root, SYNC_NAMESPACE_DIR, machineDirName('robot-a'))
+  try {
+    // A 先把两条都同步出去；B 拉下来、把 s1 续写并推回去——B 那份比 A 那格的更全，照常理 A 整理时会删 s1。
+    writeSession(a, 's1', 1000)
+    writeSession(a, 's2', 1000)
+    await syncMachine(a, dav, configA, { apply: true, git: gitNone })
+    await syncMachine(b, dav, configB, { apply: true, git: gitNone })
+    await appendToLatest(b, 's1', '{"type":"user/message","seq":1,"data":{"text":"B 又写了一条"}}')
+    await syncMachine(b, dav, configB, { apply: true, git: gitNone })
+
+    // A 现在把整个工作区排除掉，再同步并勾上整理。
+    const outcome = await syncMachine(a, dav, excludedA, { apply: true, git: gitNone, tidy: true })
+    assert.deepEqual(outcome.problems, [])
+    assert.deepEqual(outcome.pulled, [], '排除之后不再拉别处的新版本')
+    assert.deepEqual(outcome.pushed, [], '也不推')
+    assert.equal(outcome.tidy?.removed, 0, '排除的条目不参与整理：不算被 B 那份取代')
+    assert.equal(outcome.tidy?.orphans, 0, '留在索引里的条目不是孤儿')
+
+    const remote = await readRemoteLibrary(dav, excludedA)
+    assert.deepEqual(
+      remote.indexes.get(machineDirName('robot-a'))?.entries.map((entry) => entry.id).sort(),
+      ['s1', 's2'],
+      '自己这格索引里两条都还在，没有被撤下来',
+    )
+    assert.equal(existsSync(join(cellA, 's1.dshsess')), true, '已交出去的包留在远端')
+    assert.equal(existsSync(join(cellA, 's2.dshsess')), true)
+    assert.equal(outcome.plan.excluded.sort().join(','), 's1,s2')
+
+    // 一台还没拉过的新机器：从远端照旧能拿到这两条（s1 取 B 续写过的版本）。
+    const fresh = await syncMachine(c, dav, configC, { apply: true, git: gitNone })
+    assert.deepEqual(fresh.pulled.sort(), ['s1', 's2'], '已经同步过的版本别的机器依旧拉得到')
+    assert.deepEqual(fresh.problems, [])
+    assert.equal(existsSync(sessionDir(c.sessionsRoot, c.cwd, 's1')), true)
+    assert.equal(existsSync(sessionDir(c.sessionsRoot, c.cwd, 's2')), true)
+  } finally {
+    await fixture.close()
+    rmSync(SANDBOX, { recursive: true, force: true })
+  }
+})
+
+test('同步补对象：被排除的会话不补传也不上传附件，去掉排除才照常补', async () => {
+  rmSync(SANDBOX, { recursive: true, force: true })
+  mkdirSync(SANDBOX, { recursive: true })
+  const fixture = await startDavFixture({ root: join(SANDBOX, 'dav-exclude-attach') })
+  const dav = createDavClient({ baseUrl: fixture.url })
+  const a = makeMachine('exclude-attach-a')
+  const store = makeAttachmentStore('exclude-attach-store')
+  const image = Buffer.from('被排除的工作区里的会话引用的那张图')
+  const ref: AttachmentRef = { id: attachmentIdOf(image), kind: 'image' }
+  const configA = settings(a, { machineId: 'robot-a' })
+  const excludedA = settings(a, { machineId: 'robot-a', excludeWorkspaces: [a.cwd] })
+  try {
+    store.put(ref, image)
+    writeSession(a, 's1', 1000, { eventLines: [attachmentEvent(ref, image.length)] })
+
+    // 老样子推一次（这个宿主没有附件服务）：日志与索引已上远端，共享库里没有对象。
+    await syncMachine(a, dav, configA, { apply: true })
+    assert.equal(existsSync(remoteObjectOnDisk(fixture.root, ref)), false)
+
+    // 带上附件服务、但把工作区排除掉再同步：日志不用再推，缺的对象也不能顺手补传。
+    const outcome = await syncMachine(a, dav, excludedA, { apply: true, attachments: () => store.port })
+    assert.deepEqual(outcome.pushed, [])
+    assert.deepEqual(outcome.attachmentOut, { uploaded: 0, skipped: 0, bytes: 0, missing: 0 })
+    assert.equal(existsSync(remoteObjectOnDisk(fixture.root, ref)), false, '排除的会话不为它往共享库放对象')
+    assert.deepEqual(outcome.problems, [])
+
+    // 对照：同一条会话、同一个附件服务，只是不排除——照常补传（证明上面不是服务没生效）。
+    const allowed = await syncMachine(a, dav, configA, { apply: true, attachments: () => store.port })
+    assert.deepEqual(allowed.attachmentOut, { uploaded: 1, skipped: 0, bytes: image.length, missing: 0 })
+    assert.deepEqual(readFileSync(remoteObjectOnDisk(fixture.root, ref)), image)
+  } finally {
+    await fixture.close()
+    rmSync(SANDBOX, { recursive: true, force: true })
+  }
+})
+
 // ── 预览那份接着应用：确认之后不再把同一份计划算第二遍 ──────────────────────
 //
 // 这一组钉的是"两次调用是一件事"：预览算出来的计划与它的输入留在 `SyncPrepared` 里，确认那次照它走

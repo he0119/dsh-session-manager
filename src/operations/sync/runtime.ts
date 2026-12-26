@@ -32,7 +32,7 @@ import { createDavClient, type DavPort } from './dav.ts'
 import type { RemoteWriteGate } from './remote-write.ts'
 import { autoPushRunRecord, createAutoPushTimer, runAutoPush, type AutoPushTimer } from './auto-push.ts'
 import type { SyncDeps } from './sync.ts'
-import type { SyncSettings } from './settings.ts'
+import { normalizeExcludeWorkspaces, type SyncSettings } from './settings.ts'
 import type { SyncRunRecord } from './sync-state.ts'
 
 /** 界面要知道的同步配置（只有非敏感字段，没有密码）。 */
@@ -132,10 +132,17 @@ export async function syncRuntime(ctx: unknown, config: PluginConfigInput = {}):
   // 自动推送那一节跟着设置一起走：`runAutoPush()` 只读 `settings.autoPush`（它自己不去认配置），
   // 于是"开没开"只有一个来源，调度器与那一轮本身读的是同一份值。
   const autoPush = autoPushSection(sync)
+  /*
+   * 「不同步的工作区」在这里归一次：配置里那几行是**人写的**（可能带结尾斜杠、可能有空行、可能同一
+   * 目录写了两遍），而计划那一层要的是能直接拿去比的一串路径。归一放在造设置这一处，计划与界面
+   * 两条路读到的就是同一份（界面那一份也走这里，见 `describeSyncConfig()`）。
+   */
+  const excludeWorkspaces = normalizeExcludeWorkspaces(sync.excludeWorkspaces)
   const settings: SyncSettings = {
     url: sync.url.trim().replace(/(.)\/+$/, '$1'),
     machineId: machineIdOf(sync),
     mapping: sync.mapping ?? {},
+    ...(excludeWorkspaces.length === 0 ? {} : { excludeWorkspaces }),
     ...(sync.username === undefined || sync.username === '' ? {} : { username: sync.username }),
     ...(password === undefined ? {} : { password }),
     ...(sync.timeoutMs === undefined ? {} : { timeoutMs: sync.timeoutMs }),

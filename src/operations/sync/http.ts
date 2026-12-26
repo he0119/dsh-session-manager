@@ -362,7 +362,10 @@ export function syncHandlers(ctx: WebContext): SyncHandlers {
             planId: id,
             // 预览里也报一次"整理能删多少"：界面据此决定那个勾选框摆不摆、写多少个包。它只是账目，
             // 真删的条件与判据在应用那次由 `planTidy()` 按当时的远端索引重算一遍。
-            tidy: tidySummary(planned.remote, runtime.settings.machineId),
+            tidy: tidySummary(planned.remote, runtime.settings.machineId, {
+              excludeWorkspaces: runtime.settings.excludeWorkspaces,
+              excludeIds: new Set(planned.plan.excluded),
+            }),
           },
         })
       } else {

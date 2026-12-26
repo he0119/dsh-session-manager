@@ -40,6 +40,8 @@ export interface SyncSectionValue {
   username?: string
   passwordRef?: string
   mapping?: Record<string, string>
+  /** 不参与同步的工作区目录（本机路径；子目录一起算）。 */
+  excludeWorkspaces?: string[]
   timeoutMs?: number
   /** 打开自动推送（旧写法，只推；`autoSync` 开着时被它吸收）。 */
   autoPush?: boolean
@@ -109,6 +111,67 @@ function canonical(mapping: Record<string, string>): string {
   return JSON.stringify(Object.entries(mapping).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 }
 
+/**
+ * 配置里的「不同步的工作区」→ 行（一行一个目录）。
+ *
+ * 容错读：这一项可能缺席（旧配置）、也可能被人手工写成别的东西（YAML 里手改成字符串），那就当没有。
+ * 与 `mappingRows()` 同一个标准——这一层只描述结构，不去猜用户的意图。
+ * @param value 配置里的那一项。
+ * @returns 行（保持文档里的顺序）。
+ */
+export function excludeRows(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map((item) => (typeof item === 'string' ? item : String(item)))
+}
+
+/**
+ * 行 → 配置里的那一项：去掉首尾空白、丢掉空行、按归一的写法去重。
+ *
+ * 空行忽略（点了「添加一行」又改主意的用户不该因此存不下去）；同一个目录写两遍只留第一次出现的那一份，
+ * 保留用户自己的拼写。只有归一后**逐字相同**才算重复——这里不知道保存后会在哪台机器上用，大小写不同的
+ * 两项在区分大小写的系统上是两个目录，折叠会吞掉用户正当的写法；Windows / macOS 上的同目录判定交给宿主
+ * 按平台做（`normalizeExcludeWorkspaces()` / `isInExcludedWorkspace()`）。
+ * @param rows 草稿里的行。
+ * @returns 要写进配置的目录表。
+ */
+export function excludeValue(rows: readonly string[]): string[] {
+  const roots: string[] = []
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const root = excludePath(row)
+    if (root === '') continue
+    const key = root
+    if (seen.has(key)) continue
+    seen.add(key)
+    roots.push(root)
+  }
+  return roots
+}
+
+/**
+ * 一条排除路径的写法：反斜杠折成正斜杠、去掉结尾斜杠，但盘根那个斜杠留着（`C:` 是"当前盘上的当前目录"，
+ * 与 `C:/` 不是一回事）。与核心层 `normalizeExcludeWorkspaces()` 同一套规则——两边算不出同一个字符串，
+ * 界面上"已经配好了"的那一条就会被判成又改了一次。
+ * @param row 一行草稿。
+ * @returns 归一后的路径（全是空白时是空串）。
+ */
+function excludePath(row: string): string {
+  const unified = row.trim().replace(/\\/g, '/')
+  const stripped = unified.replace(/(.)\/+$/, '$1')
+  return /^[A-Za-z]:$/.test(stripped) ? `${stripped}/` : stripped
+}
+
+/**
+ * 排除表的规范形式：排序后比较，只看"这一组目录"而不管书写顺序。
+ *
+ * **不**折大小写。这一层比的是"用户这条编辑要不要发出去"，而路由到哪个平台只有宿主知道：在区分大小写的
+ * 系统上 `E:/a` 与 `e:/a` 是两个目录，折了就会把用户的编辑当成"没改"吞掉。代价是 Windows 上只改大小写
+ * 会白发一次（随后两边就一致了）——宁可多发一次，不可吞一条。
+ */
+function canonicalExclude(roots: readonly string[]): string {
+  return JSON.stringify([...roots].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
+}
+
 /** 行 → 配置里的映射。两边都空的行忽略（点了「添加一行」又改主意的用户不该因此存不下去）。 */
 export function mappingValue(rows: readonly MappingRow[]): Record<string, string> {
   const value: Record<string, string> = {}
@@ -167,6 +230,13 @@ export interface SyncDraft {
   machineId: string
   username: string
   mapping: MappingRow[]
+  /**
+   * 不参与同步的工作区目录（一行一个，本机路径）。
+   *
+   * 与映射表分开两栏是刻意的：映射说的是"远端那个 cwd 落到本机哪儿"，这张表说的是"本机这块目录根本不
+   * 参与"。把两者混成一栏，用户就得在"这个目录要不要同步"和"它映射到哪儿"之间自己推因果。
+   */
+  exclude: string[]
   timeoutMs: string
   /**
    * 自动那一档：`off` / `push` / `sync`（表单上是一行三选一）。
@@ -219,6 +289,7 @@ export function draftFrom(value: SyncSectionValue): SyncDraft {
     machineId: value.machineId ?? '',
     username: value.username ?? '',
     mapping: mappingRows(value.mapping),
+    exclude: excludeRows(value.excludeWorkspaces),
     timeoutMs: value.timeoutMs === undefined ? '' : String(value.timeoutMs),
     auto: value.autoSync === true ? 'sync' : value.autoPush === true ? 'push' : 'off',
   }
@@ -277,6 +348,20 @@ export function draftOps(draft: SyncDraft, value: SyncSectionValue): SyncPathOp[
       Object.keys(next).length === 0
         ? { op: 'unset', path: ['sync', 'mapping'] }
         : { op: 'set', path: ['sync', 'mapping'], value: next },
+    )
+  }
+  /*
+   * 排除表整表一次写（同映射表）：删空就 `unset`，让这一项退回"一条都不排除"的缺省，而不是留一个
+   * `excludeWorkspaces: []` 的空覆盖。
+   *
+   * 判"改没改"用排序后的规范形式：单个目录的增删要发，纯粹换个书写顺序不用发。
+   */
+  const nextExclude = excludeValue(draft.exclude)
+  if (canonicalExclude(nextExclude) !== canonicalExclude(excludeValue(excludeRows(value.excludeWorkspaces)))) {
+    ops.push(
+      nextExclude.length === 0
+        ? { op: 'unset', path: ['sync', 'excludeWorkspaces'] }
+        : { op: 'set', path: ['sync', 'excludeWorkspaces'], value: nextExclude },
     )
   }
   return ops

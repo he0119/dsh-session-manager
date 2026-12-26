@@ -1194,7 +1194,7 @@ export const CSS = `
 .dsm-search { width: 180px; }
 /* 候选面板里的筛选框：它是面板的主控件，撑满一行（180px 那个宽度是给列表工具栏那一行用的）。改宽属于
    改 .dsm-search 自己，所以挨着它写——上面的候选面板那一段只管那个列表长什么样。 */
-.dsm-candidateFilter { width: 100%; }
+.dsm-candidateFilter { width: 100%; box-sizing: border-box; }
 /* 勾选框那一层不在这里画：它是官方 Checkbox（Checkbox.module.css 自带 16px 方框、6px 间距与
    焦点环）。原先手写的 .dsm-check 已经删掉。 */
 /*

@@ -45,6 +45,8 @@ export interface CandidatePanelProps {
    * [「浏览…」按宿主的能力走](../../../../.agents/notes/implemented/bug-fix/2026-09-27-browse-follows-the-picker-capability.md)）。
    */
   onFilesystem?: () => void
+  /** 筛不出候选时那一句；缺省的那句提到「手输路径」与「浏览文件系统…」，没有这两条路的地方要换掉。 */
+  noMatch?: string
 }
 
 /** 候选目录面板。 */
@@ -56,6 +58,7 @@ export function CandidatePanel({
   onPick,
   onClose,
   onFilesystem,
+  noMatch,
 }: CandidatePanelProps): React.ReactElement {
   const [query, setQuery] = React.useState('')
   const listed = React.useMemo(() => filterPathRows(rows, query), [rows, query])
@@ -85,7 +88,7 @@ export function CandidatePanel({
       />
 
       {listed.length === 0 ? (
-        <p className="dsm-empty">{t('pathField.noMatch')}</p>
+        <p className="dsm-empty">{noMatch ?? t('pathField.noMatch')}</p>
       ) : (
         <div className="dsm-list dsm-dirList dsm-candidateList">
           {listed.map((row) => {

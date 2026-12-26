@@ -1435,6 +1435,33 @@ test('客户端产物：同步预览读的也是一条事件流（不是等一�
 })
 
 
+/** 同步设置表单的读写面：给定 `sync` 那一节的值，写入一律接受。 */
+function syncForms(sync) {
+  const snapshot = { status: 'ready', writable: true, value: { sync } }
+  return { get: () => ({ getSnapshot: () => snapshot, subscribe: () => () => {}, mutate: async () => true }) }
+}
+
+test('同步设置：「不同步的工作区」用候选面板挑，不用浏览器画的 datalist', { skip }, () => {
+  const configForms = syncForms({ url: 'https://dav.example.com/dsh', excludeWorkspaces: ['/a', '/b'] })
+  const base = { sessionsRoot: '/s', registryPath: '/r' }
+  const picks = (nodes) =>
+    nodes.filter((node) => node.type === 'button' && node.props.children === 'sync.exclude.pick')
+
+  const mounted = mount({ configForms, meta: { ...base, workspaceDirs: [{ path: '/a', title: '项目 A' }] } })
+  const nodes = elementsOf(settingsOf(mounted))
+  assert.equal(nodes.some((node) => node.type === 'datalist'), false, '不摆原生 datalist')
+  assert.equal(nodes.some((node) => node.type === 'input' && node.props.list !== undefined), false)
+  const buttons = picks(nodes)
+  assert.equal(buttons.length, 2, '每一行各有一枚「选择…」')
+  assert.deepEqual(buttons.map((node) => node.props['aria-expanded']), [false, false], '缺省都收着')
+  buttons[1].props.onClick()
+  assert.equal(mounted.sets.at(-1)?.value, 1, '点第二行的「选择…」展开的是第二行')
+
+  // 一个工作区都没登记（或旧宿主没这一栏）：没有可挑的，不摆那枚按钮，输入框照旧能填。
+  const bare = elementsOf(settingsOf(mount({ configForms, meta: base })))
+  assert.equal(picks(bare).length, 0)
+  assert.equal(bare.filter((node) => node.type === 'input' && node.props.placeholder === '/opt/work/scratch').length, 2)
+})
 
 test('样式源码：CSS 正文里没有反引号（模板字面量会被提前截断）', () => {
   // 现象：CSS 正文里写一个反引号，模板字面量就在那里断开，后面的 CSS 被当成 JS——报错落在很远的地方

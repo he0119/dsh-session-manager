@@ -65,7 +65,14 @@ import { splitLinesAsync } from '../../shared/text-chunks.ts'
 import { createGitRunner, repoLocation, createRepoLocationCache, type GitRunner, type RepoLocation, type RepoLocationLookup } from '../../shared/repo.ts'
 import { sessionMetaOfRecord, type SessionMeta } from '../../shared/visibility.ts'
 import { type ContentRelation, type FileFingerprint, fileFingerprint, fingerprints, relation, versionsText, type FingerprintOf, fingerprintCached, sharedFingerprintCache, fingerprintChunkedCached, contentRelationCache, relationKey, remember, contentFingerprint } from './fingerprint.ts'
-import { type SyncSettings, normalizeMapping, reservedMachineIdProblem } from './settings.ts'
+import {
+  type SyncSettings,
+  isInExcludedWorkspace,
+  normalizeExcludeWorkspaces,
+  normalizeMapping,
+  pathsCaseInsensitive,
+  reservedMachineIdProblem,
+} from './settings.ts'
 import { type RemoteLibrary, tombstonesOf, readRemoteLibrary, remoteBundlePath, machineDirName, remoteIndexPath, indexPayload, type RemoteIndex, SYNC_NAMESPACE_DIR } from './index.ts'
 import { type SyncAttachmentIn, type SyncAttachmentOut, type AbsentAttachmentSession, type AttachmentReporter, type AbsentObjects, countPackedAttachments, pullAttachments, attachmentRefsOfBundle, attachmentRefsOfFiles, pushAttachments, indexedAttachmentOf, repairAttachments, summarizeAbsent } from './attachments.ts'
 import { type SyncTidyResult, planTidy, orphanBundles } from './tidy.ts'
@@ -236,6 +243,8 @@ export interface SyncPullEntry {
     | 'keep-remote'
     /** 别处删过了、远端这份比那次删除更旧：不拉回来（见 `SyncDeletedEntry`）。 */
     | 'deleted'
+    /** 目标目录落在「不同步的工作区」里：这台机器不收这一条（见 `SyncSettings.excludeWorkspaces`）。 */
+    | 'excluded'
   /**
    * 落选的本机那份也要留（只有「两份都保留」的裁决才置它）：应用时落成一条新会话，原 id 让给远端那份。
    * 缺席 = 只留远端那份，本机这份先备份再被顶掉。
@@ -250,7 +259,7 @@ export interface SyncPullEntry {
  * 与 `code`（两边的内容关系）分开：同样是 `diverged`，有的是"目标目录不存在"、有的是"会话正开着"、
  * 还有的是"判不出谁更新"——三件事该由用户做的事完全不同，界面要按它分组，不能靠解析 `reason`。
  */
-export type SyncBlockReason = 'no-mapping' | 'missing-target' | 'live' | 'newer-unknown'
+export type SyncBlockReason = 'no-mapping' | 'missing-target' | 'live' | 'newer-unknown' | 'excluded'
 
 /** 推送方向的一条。 */
 export interface SyncPushEntry {
@@ -336,6 +345,13 @@ export interface SyncPlan {
   /** 本机判为空白、这次不参与同步的会话 id（按发现顺序；它们不在上面两张表里）。 */
   blank: string[]
   /**
+   * 落在「不同步的工作区」里的会话 id（本机那一侧，按发现顺序）。
+   *
+   * 与 `blank` 分开：空白是"没什么可传"，这一项是"用户说了这块不算"。空白会从自己那份索引里撤下来，
+   * 这一项**留着**：以前交出去的条目与包都不动，别的机器照旧拉得到（见 `applyPreparedSync()` 写索引那一步）。
+   */
+  excluded: string[]
+  /**
    * 代次与哈希筛不动、需要内容判据的那些对（编排那条异步路据此取两边日志，见 `prepareSync()`）。
    *
    * 单列一项而不是让调用方从行里猜：`pushOnly` 那条路会把分叉行整表摘掉（见 `narrowToPushOnly()`），
@@ -391,6 +407,17 @@ export interface SyncPlanInput {
   hashFile?: (path: string, version: number, compression: string | null) => FileFingerprint
   /** 目标目录是不是真的存在（映射对不上真实目录就不应用）。 */
   isDirectory?: (path: string) => boolean
+  /**
+   * **不参与同步**的工作区目录（`sync.excludeWorkspaces`，已由 `normalizeExcludeWorkspaces()` 归一）。
+   *
+   * 两处用它：本机这些目录里的会话不进任何一张表（`SyncPlan.excluded`）；拉取那一步的目标目录落在这里
+   * 时那条不拉。缺席 = 一条都不排除。
+   */
+  excludeWorkspaces?: readonly string[]
+  /**
+   * 比排除表里的路径要不要折叠大小写（缺省按平台，见 `pathsCaseInsensitive()`）。可注入只为测试。
+   */
+  caseInsensitivePaths?: boolean
   /**
    * 读这条本机会话的空白与最后活动时间（宿主投影缓存；见 visibility.ts 的 `SessionMeta`）。
    *
@@ -471,6 +498,17 @@ export function planSync(input: SyncPlanInput): SyncPlan {
   const hashFile = input.hashFile ?? fileFingerprint
   const isDirectory = input.isDirectory ?? defaultIsDirectory
   const canonicalize = input.canonicalize ?? canonicalDir
+  /*
+   * 「不同步的工作区」：两张表都按它筛。判据只看 `cwd`（会话属于哪个目录），不看内容——排除是"这台
+   * 机器不参这一块"，与"这条会话写了什么"无关。
+   *
+   * 大小写按平台折叠（`pathsCaseInsensitive`）：Windows 上 `E:\R9000X` 与 `e:\r9000x` 是同一个目录，
+   * 不折叠就会出现"配了排除、实际没排除"这种静默泄漏。
+   */
+  const caseInsensitive = input.caseInsensitivePaths ?? pathsCaseInsensitive()
+  const excludeRoots = normalizeExcludeWorkspaces(input.excludeWorkspaces, { caseInsensitive })
+  const excludedOf = (dir: string | undefined): boolean =>
+    dir === undefined ? false : isInExcludedWorkspace(dir, excludeRoots, { caseInsensitive })
   const problems: string[] = []
   const local = new Map(input.local.map((session) => [session.id, session]))
   const pull: SyncPullEntry[] = []
@@ -480,6 +518,8 @@ export function planSync(input: SyncPlanInput): SyncPlan {
   /** 筛不动、要内容判据的那些对（本机与远端都有、非空白）。 */
   const needsContent: string[] = []
   const blank: string[] = []
+  /** 落在排除表里的本机会话（不参与任何方向，见 `SyncPlan.excluded`）。 */
+  const excluded: string[] = []
   /** 别处删过、本机这份更旧的那些：这次跟着删（见 `SyncDeletedEntry`）。 */
   const deleted: SyncDeletedEntry[] = []
   const deletedIds: string[] = []
@@ -534,6 +574,23 @@ export function planSync(input: SyncPlanInput): SyncPlan {
     // 归一之后再谈"落到哪儿"：仓库根来自 git（Windows 上是 `C:/…`），映射值来自用户手输，两者都可能是
     // 宿主不认的另一种拼写（见 canonical-path.ts）。
     const target = canonicalize(picked)
+    /*
+     * 目标落在「不同步的工作区」里：这一条不拉。
+     *
+     * 只挡上传那一侧是不够的——同一条会话在别的机器上仍然算"远端有"，一键同步会把刚排除掉的那块又
+     * 拉回来，然后因为它在本机而被推上去（两台机器上来回跑）。所以拉取这一侧按**落地的目标目录**判，
+     * 不看远端的 `cwd`（那是别的机器的拼写，与本机的排除表无关）。
+     */
+    if (excludedOf(target)) {
+      pull.push({
+        ...base,
+        toCwd: target,
+        action: 'skip',
+        code: 'excluded',
+        reason: `目标目录在「不同步的工作区」里：${target}`,
+      })
+      continue
+    }
     if (!isDirectory(target)) {
       problems.push(`同步映射把 ${entry.cwd} 指到了 ${target}，但那不是一个存在的目录`) // 见 missingTargetProblem()
       pull.push({ ...base, toCwd: target, action: 'skip', code: 'missing-target', reason: `目标目录不存在：${target}` })
@@ -546,6 +603,16 @@ export function planSync(input: SyncPlanInput): SyncPlan {
 
   // 本机这侧的：远端没有就推送，两边都有就（按关系 + 谁更新）决定推送、覆盖本机那份、还是不动。
   for (const session of input.local) {
+    /*
+     * 排除表里这块目录：一条都不做，连"跟着别处删"也不做。
+     *
+     * 放在最前面（在墓碑之前）是刻意的：那块目录既然不参与同步，别的机器上删掉它也不该反过来把本机
+     * 这份删了——那会让一个"只是没同步"的配置项变成一次真删除。
+     */
+    if (excludedOf(session.cwd)) {
+      excluded.push(session.id)
+      continue
+    }
     const remote = input.remote.entries.get(session.id)
     const meta = input.sessionMeta?.(session)
     const isBlank = meta?.blank === true
@@ -850,6 +917,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
     deleted,
     deletedIds,
     blank,
+    excluded,
     needsContent,
     bytesIn,
     bytesOut,
@@ -1093,8 +1161,13 @@ export function collectLeftovers(outcome: SyncOutcome): SyncLeftover[] {
     leftovers.push(leftover)
   }
   for (const row of [...outcome.plan.pull, ...outcome.plan.push]) {
-    // `identical` 是"本来就没事"；`deleted` 是"别处删过了，这次不拉它"——两者都不是没做到。
-    if (row.action !== 'skip' || row.code === 'identical' || row.code === 'deleted') continue
+    /*
+     * `identical` 是"本来就没事"；`deleted` 是"别处删过了，这次不拉它"；`excluded` 更不是没做到——那是
+     * 用户自己把这块目录划出去了（算进「没做到」会让状态栏一直黄着，去追一件本来就该如此的事）。
+     */
+    if (row.action !== 'skip' || row.code === 'identical' || row.code === 'deleted' || row.code === 'excluded') {
+      continue
+    }
     /*
      * 缺映射不算「没做到」：那是"这台机器没有这个项目"，这一条本来就不该落到这里（计划里「这次不动」
      * 那张表已经写清原因）。把它算进来时，从另一台机器同步过来会挂着一串「没有 C:\… → 本机的同步
@@ -1338,6 +1411,16 @@ function settingsDigest(deps: SyncDeps): string {
   const mapping = Object.entries(deps.settings.mapping)
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([from, to]) => `${from}\u0000${to}`)
+  /*
+   * 「不同步的工作区」也算设置：它变了，同一份本机清单算出来的计划就变了（那几条从"要推"变成"不参
+   * 与"）。不进这份摘要的话，预览之后改成排除再按确认，`stalePlanReason()` 会说"设置没变"，于是照
+   * 旧计划把刚排除的那几条推上去。
+   *
+   * 排序后再拼：表里的书写顺序不影响判据（同一组目录换个顺序是同一套排除）。
+   */
+  const excluded = normalizeExcludeWorkspaces(deps.settings.excludeWorkspaces)
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+    .map((root) => `exclude\u0000${root}`)
   return [
     deps.settings.url,
     deps.settings.machineId,
@@ -1347,6 +1430,7 @@ function settingsDigest(deps: SyncDeps): string {
     deps.registryPath,
     deps.backupRoot,
     ...mapping,
+    ...excluded,
   ].join('\n')
 }
 
@@ -1645,6 +1729,13 @@ export async function prepareSync(
     repos,
     hashFile: planHash,
     pushOnly,
+    /*
+     * 「不同步的工作区」跟着设置一起进计划：两块表都按它筛（见 `planSync()`）。这一项不动磁盘也不动
+     * 网络，只是过滤器——但它必须进 `settingsDigest()`，否则改完排除再确认会照着旧计划落地。
+     */
+    ...(deps.settings.excludeWorkspaces === undefined
+      ? {}
+      : { excludeWorkspaces: deps.settings.excludeWorkspaces }),
     ...(options.decisions === undefined ? {} : { decisions: options.decisions }),
     ...(deps.sessionMeta === undefined ? {} : { sessionMeta: metaOf }),
     ...(live === undefined ? {} : { isLive: (id: string): boolean => live.has(id) }),
@@ -1721,6 +1812,10 @@ export function replanPrepared(
     hashFile,
     pushOnly: prepared.pushOnly,
     contentRelations: prepared.relations,
+    // 换裁决那一路也要带排除表：不带就会把刚被排除的那几条重新算回表里（计划与配置对不上）。
+    ...(deps.settings.excludeWorkspaces === undefined
+      ? {}
+      : { excludeWorkspaces: deps.settings.excludeWorkspaces }),
     ...(decisions === undefined ? {} : { decisions }),
     ...(deps.sessionMeta === undefined ? {} : { sessionMeta: metaOf }),
     ...(live === undefined ? {} : { isLive: (id: string): boolean => live.has(id) }),
@@ -1858,7 +1953,13 @@ export async function applyPreparedSync(
    * 整理远端：只算"自己那一格里多余的那些"，删的动作放在索引写完之后（见下面的注释）。预览那次不算它，
    * 那次不改远端；界面在预览里看到的数字由 `/sync` 那一侧按同一份远端索引算一遍。
    */
-  const tidyPlan = options.tidy === true ? planTidy(remote, deps.settings.machineId) : undefined
+  const tidyPlan =
+    options.tidy === true
+      ? planTidy(remote, deps.settings.machineId, {
+          excludeWorkspaces: deps.settings.excludeWorkspaces,
+          excludeIds: new Set(plan.excluded),
+        })
+      : undefined
   const tidyIds = new Set((tidyPlan?.entries ?? []).map((entry) => entry.id))
   const byId = new Map(local.map((session) => [session.id, session]))
   /** 这台机器的格子名（删除、写索引与整理都要用，先算好）。 */
@@ -2282,6 +2383,14 @@ export async function applyPreparedSync(
    * 对的——撤掉反而会让远端整个少一条会话。
    */
   for (const id of plan.blank) ownEntries.delete(id)
+  /*
+   * 被排除的那些**留在**自己这份索引里（不撤条目、不删包）。
+   *
+   * 索引记的是"我这台机器已经交出去的会话"：撤掉条目会让别的机器下一次读库时以为这份没同步过——已经
+   * 拉过去的人还能留着，还没拉的人从此拉不到；本机再想把它交出去时别的机器也认不出这条曾经存在。排除
+   * 是"这台机器不再参与这一块"：不推新的、不拉、不整理、不补附件，但已经交出去的那份照旧算数。要真把
+   * 它从远端拿掉，就在不排除的那些机器上删掉那条会话再同步，走正常的墓碑。
+   */
   for (const entry of replaceJobs) if (entry.machine !== ownDirName) ownEntries.delete(entry.id)
   /*
    * 老索引里的条目没有活动时间（版本 1 一个都没有，版本 2 记的是粗的那枚提问时间）。本机这条恰好与
@@ -2470,7 +2579,12 @@ export async function applyPreparedSync(
    * 它们的索引条目不是这一次写上去的，所以对象晚一步到位不构成"别的机器拉到一条图挂了的会话"。
    */
   if (port !== undefined && deps.pushOnly !== true) {
-    const handled = new Set<string>([...pulled, ...replaced, ...pushed.map((entry) => entry.id)])
+    const handled = new Set<string>([
+      ...plan.excluded,
+      ...pulled,
+      ...replaced,
+      ...pushed.map((entry) => entry.id),
+    ])
     /*
      * 这一趟判成"两边一样"的会话：只有它们的本机副本与远端记录描述同一份内容，远端条目里那份附件
      * 清单才可以直接拿来用（见 `repairAttachments()`）。
@@ -3074,7 +3188,8 @@ function indexNeedsSettling(prepared: SyncPrepared, machineId: string): boolean 
   const own = prepared.remote.indexes.get(machineDirName(machineId))
   if (own === undefined) return false
   const present = new Set(prepared.local.map((session) => session.id))
-  return own.entries.some((entry) => !present.has(entry.id))
+  const excluded = new Set(prepared.plan.excluded)
+  return own.entries.some((entry) => !present.has(entry.id) && !excluded.has(entry.id))
 }
 
 export async function runAutoPush(
@@ -3122,7 +3237,13 @@ export async function runAutoPush(
      * "真的没事干"要连**整理**一起算：双向那一档即使一条都不用搬，自己那一格里可能躺着几份重复的包，
      * 那一趟仍然值得跑（否则那些包永远没人清）。只推那一档没有整理，条件与原来一样。
      */
-    const tidyPlan = mode === 'sync' ? planTidy(prepared.remote, deps.settings.machineId) : undefined
+    const tidyPlan =
+      mode === 'sync'
+        ? planTidy(prepared.remote, deps.settings.machineId, {
+            excludeWorkspaces: deps.settings.excludeWorkspaces,
+            excludeIds: new Set(prepared.plan.excluded),
+          })
+        : undefined
     const idle =
       prepared.plan.pushIds.length === 0 &&
       prepared.plan.blank.length === 0 &&

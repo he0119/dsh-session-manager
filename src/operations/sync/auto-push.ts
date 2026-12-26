@@ -371,7 +371,8 @@ function indexNeedsSettling(prepared: SyncPrepared, machineId: string): boolean 
   const own = prepared.remote.indexes.get(machineDirName(machineId))
   if (own === undefined) return false
   const present = new Set(prepared.local.map((session) => session.id))
-  return own.entries.some((entry) => !present.has(entry.id))
+  const excluded = new Set(prepared.plan.excluded)
+  return own.entries.some((entry) => !present.has(entry.id) && !excluded.has(entry.id))
 }
 
 export async function runAutoPush(
@@ -419,7 +420,13 @@ export async function runAutoPush(
      * "真的没事干"要连**整理**一起算：双向那一档即使一条都不用搬，自己那一格里可能躺着几份重复的包，
      * 那一趟仍然值得跑（否则那些包永远没人清）。只推那一档没有整理，条件与原来一样。
      */
-    const tidyPlan = mode === 'sync' ? planTidy(prepared.remote, deps.settings.machineId) : undefined
+    const tidyPlan =
+      mode === 'sync'
+        ? planTidy(prepared.remote, deps.settings.machineId, {
+            excludeWorkspaces: deps.settings.excludeWorkspaces,
+            excludeIds: new Set(prepared.plan.excluded),
+          })
+        : undefined
     const idle =
       prepared.plan.pushIds.length === 0 &&
       prepared.plan.blank.length === 0 &&

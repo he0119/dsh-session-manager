@@ -37,7 +37,13 @@ test('配置 schema：只有 sync 那一节是活引用，三个路径字段是�
   assert.equal(parsed['registryPath'], '/srv/workspace.json')
   const sync = parsed['sync'] as { get?: () => unknown }
   assert.equal(typeof sync.get, 'function', 'sync 是活引用：Loader 按固定路径找到它并就地更新')
-  assert.deepEqual(sync.get?.(), { url: 'https://dav.example.com/dsh', machineId: 'robot-a', mapping: { '/p': '/q' } })
+  assert.deepEqual(sync.get?.(), {
+    url: 'https://dav.example.com/dsh',
+    machineId: 'robot-a',
+    mapping: { '/p': '/q' },
+    // 数组子节点与字典同一个待遇：没写就是空表，不是 undefined（见下面那条"缺席不冒充填了空"）。
+    excludeWorkspaces: [],
+  })
 })
 
 test('配置 schema：缺席那一节不冒充"填了空"', () => {
@@ -46,7 +52,8 @@ test('配置 schema：缺席那一节不冒充"填了空"', () => {
   const parsed = Config({}) as unknown as PluginConfigInput
   // 空对象里那个 `mapping: {}` 是 schemastery 给字典子节点填的空表，不是"用户配了"：判据只认 `url`，
   // 所以下面两条路都按"没配置"处理（表单也把它当空草稿）。
-  assert.deepEqual(syncSection(parsed), { mapping: {} })
+  // `excludeWorkspaces: []` 同 `mapping: {}`：schemastery 给数组/字典子节点填的空表，不是"用户配了"。
+  assert.deepEqual(syncSection(parsed), { mapping: {}, excludeWorkspaces: [] })
   assert.equal(syncSection(parsed)?.url, undefined)
   assert.equal(describeSyncConfig(parsed), undefined)
   assert.equal(describeSyncConfig({}), undefined)

@@ -15,6 +15,8 @@ import {
   draftFrom,
   draftOps,
   draftProblems,
+  excludeRows,
+  excludeValue,
   mappingProblems,
   mappingRows,
   mappingValue,
@@ -32,6 +34,55 @@ import { DEFAULT_PASSWORD_REF as CORE_DEFAULT_PASSWORD_REF } from '../../../../s
 
 test('同步设置：entry id 是 profile 里那个 insert 的 id', () => {
   assert.equal(SYNC_SECTION, 'session-manager')
+})
+
+// ── 「不同步的工作区」那一栏的草稿 ────────────────────────────────────────────
+
+test('同步设置：排除表读得回来，容错到"不是表就当没有"', () => {
+  assert.deepEqual(excludeRows(['E:/R9000X', 'E:/scratch']), ['E:/R9000X', 'E:/scratch'])
+  assert.deepEqual(excludeRows(undefined), [], '没配过')
+  assert.deepEqual(excludeRows([]), [])
+  // 手改配置写成字符串时按"没有"处理：这一层只描述结构，不去猜那一串是不是路径。
+  assert.deepEqual(excludeRows('E:/R9000X'), [])
+  assert.deepEqual(excludeRows([1, 'E:/a']), ['1', 'E:/a'], '表里混进别的类型也照写回一行，不吞掉')
+})
+
+test('同步设置：排除表写法归一（反斜杠、结尾斜杠、重复项、空行）', () => {
+  assert.deepEqual(excludeValue(['  E:\\R9000X  ', '', '   ', 'E:/scratch/']), ['E:/R9000X', 'E:/scratch'])
+  assert.deepEqual(excludeValue(['E:/R9000X', 'E:\\R9000X\\']), ['E:/R9000X'], '只差分隔符与结尾斜杠的同一写法只留一份')
+  assert.deepEqual(
+    excludeValue(['E:/R9000X', 'e:/r9000x/']),
+    ['E:/R9000X', 'e:/r9000x'],
+    '大小写不同不去重：这一层不知道会存到哪台机器上，区分大小写的系统里它们是两个目录',
+  )
+  assert.deepEqual(excludeValue(['C:\\']), ['C:/'], '盘根那个斜杠留着（`C:` 是"当前盘上的当前目录"）')
+})
+
+test('同步设置：排除表真有变化才发编辑，删空发 unset', () => {
+  const value = { url: 'https://dav.example.com/dsh', excludeWorkspaces: ['E:/R9000X'] }
+
+  // 只换了分隔符与结尾斜杠 → 什么都不发（归一之后是同一组目录）。
+  assert.deepEqual(draftOps({ ...draftFrom(value), exclude: ['E:\\R9000X\\'] }, value), [])
+
+  // 只差大小写 → 照发一次。这一层不知道宿主是不是区分大小写，吞掉就等于在那种系统上丢一条编辑。
+  assert.deepEqual(draftOps({ ...draftFrom(value), exclude: ['e:/r9000x'] }, value), [
+    { op: 'set', path: ['sync', 'excludeWorkspaces'], value: ['e:/r9000x'] },
+  ])
+
+  // 加一条 → 整表写一次（同映射表：拆成逐条编辑会造出"删了又写回来"的中间态）。
+  assert.deepEqual(draftOps({ ...draftFrom(value), exclude: ['E:/R9000X', 'E:/scratch'] }, value), [
+    { op: 'set', path: ['sync', 'excludeWorkspaces'], value: ['E:/R9000X', 'E:/scratch'] },
+  ])
+
+  // 删空 → unset，让这一项退回"一条都不排除"的缺省，而不是留一个空覆盖。
+  assert.deepEqual(draftOps({ ...draftFrom(value), exclude: ['  '] }, value), [
+    { op: 'unset', path: ['sync', 'excludeWorkspaces'] },
+  ])
+
+  // 从没配过时加一条：不发 unset（本来就没有）。
+  assert.deepEqual(draftOps({ ...draftFrom({ url: 'https://x' }), exclude: ['E:/R9000X'] }, { url: 'https://x' }), [
+    { op: 'set', path: ['sync', 'excludeWorkspaces'], value: ['E:/R9000X'] },
+  ])
 })
 
 test('同步设置：映射表是行，顺序跟着文档走（看到的顺序就是配置里的顺序）', () => {
@@ -124,6 +175,7 @@ test('同步设置：接入点没给出值时不编造（空节 → 空草稿）
     machineId: '',
     username: '',
     mapping: [],
+    exclude: [],
     timeoutMs: '',
     // 自动那一档也是"没给就不编"：按"关"（不是"用默认值开"）。
     auto: 'off',

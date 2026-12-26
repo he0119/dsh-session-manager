@@ -157,9 +157,9 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | `src/index.ts` | 插件入口 `apply(ctx, config)`：注册工具与设置页、把 web 路由接上；**自动推送的调度器也在这里造一次**（`resolveAutoPushRuntime()`，挂在插件生命周期上，同一个实例交给界面看状态、也给它当场跑一轮）。事件层的监听与调度器**挂在同一个 promise 上**（凭据与配置要先解析完才作得成，而 `turn/end` 可能来得更早：先拿着 promise、到位再接监听——接晚了不丢这一轮，用户接着写的下一轮马上就会触发），卸载时**先摘监听、再停调度器**（摘晚了会有事件在 `stop()` 之后进来） | `dsh-tools` |
 | `src/config.ts` | 插件配置的 schema：`sync` 那一节带 `volatile`（活字段，改完不用重启），三个路径字段不带；`syncSection()` 把"活引用"与"普通对象"两种来路收成一份值；自动那一节的拍平在 `autoPushSection()` 一处（两栏 `autoPush` / `autoSync` → 一档 `{ enabled, mode }`，强的那档赢：`autoSync` 是双向、`autoPush` 是只推、都没写是关；原来那个间隔数与它的下限跟着兜底定时器一起删了） | `@deepseek-ai/schemastery` |
 | `src/tools.ts` | 6 个工具注册：读 `tools` 一节的开关、造一份迁移依赖（工具与界面端点同一个形状）、按顺序把定义交给 `ctx.tools.register`；关掉的连 `register` 都不调，卸载时把收下的 disposer 逐个调用 | `dsh-tools` |
-| `src/web.ts` | 界面端点的**外壳**：`ApiDeps` 与 `WebContext` 的形状、各读一次就够的共享件（扫库缓存、内容缓存、投影读取器、写远端那把闸）、`/meta` 与 `/state`、面板事件流，以及把各操作的 handler 拼成路由表；`GET /meta` 只答会话库位置与宿主能力位（不扫库），`GET /state` 是它的超集，另报一栏 `repos`（目录 → 项目身份，注入的入口认，见 `src/shared/repo.ts`） | 无 |
+| `src/web.ts` | 界面端点的**外壳**：`ApiDeps` 与 `WebContext` 的形状、各读一次就够的共享件（扫库缓存、内容缓存、投影读取器、写远端那把闸）、`/meta` 与 `/state`、面板事件流，以及把各操作的 handler 拼成路由表；`GET /meta` 只答会话库位置、宿主能力位与登记的工作区目录（不扫库），`GET /state` 是它的超集，另报一栏 `repos`（目录 → 项目身份，注入的入口认，见 `src/shared/repo.ts`） | 无 |
 | `src/shared/http/respond.ts` | 传输层：读请求体（有上限）、回 JSON / 字节、把长动作跑成 SSE（`streamResult()`）、读 JSON 体与整数查询参数 | 无 |
-| `src/shared/http/view.ts` | 界面要的「会话行 / 工作区行」：`summarizeSessions()` / `summarizeWorkspaces()` 与"单独的子智能体不许单独动"的拒绝文案（判据仍在 accounting.ts 与 visibility.ts） | 无 |
+| `src/shared/http/view.ts` | 界面要的「会话行 / 工作区行」：`summarizeSessions()` / `summarizeWorkspaces()`、设置页候选用的 `workspaceDirsOf()`，与"单独的子智能体不许单独动"的拒绝文案（判据仍在 accounting.ts 与 visibility.ts） | 无 |
 | `src/shared/http/validate.ts` | 请求参数里"必须在盘上真的存在"的那一条：`assertTargetCwd()`（导入与迁移共过同一道门） | 无 |
 | `src/operations/migrate/http.ts` | `GET /backups`、`POST /migrate`、`POST /rollback` 三条端点：参数翻成 `MigrateRequest`，应用走事件流 | 无 |
 | `src/operations/sync/http.ts` | 同步那四条端点（预览与应用、自动推送、比两份日志、列远端格子）与它们共用的一份预览缓存 / 应用闸 | 无 |
@@ -345,7 +345,7 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | `src/client/shared/ui/sessionList.tsx` | 列表外壳（行、列表框、筛选标签与搜索框、那对「全选 / 清空」）。 |
 | `src/client/shared/ui/DirectoryField.tsx` | 那枚目录值控件（值 +「手输路径」+ 上面那两份列表，迁移的目标与导入的目标目录共用它，展开状态由 `useDirectoryFields()` 交给页面持有，所以一页里同一时刻只有一个面板开着）。 |
 | `src/client/shared/ui/DirectoryPicker.tsx` | 页面内的目录浏览框。 |
-| `src/client/shared/ui/CandidatePanel.tsx` | 目录字段那份候选项列表（与浏览框同一套皮，两边互相切）。 |
+| `src/client/shared/ui/CandidatePanel.tsx` | 目录字段那份候选项列表（与浏览框同一套皮，两边互相切）；插件页「不同步的工作区」那一栏的「选择…」点开的也是它。 |
 
 #### `shared/logic/`：与操作无关的纯逻辑
 

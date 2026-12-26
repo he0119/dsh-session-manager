@@ -920,6 +920,13 @@ export function SyncPanel({
   const syncPushes = syncPlan?.push.filter((entry) => entry.action !== 'skip') ?? []
   // 空白会话不进那三张表，只在正文里报一句：它们没有内容可同步，逐条列出来只是把表撑长。
   const syncBlank = syncPlan?.blank?.length ?? 0
+  /**
+   * 落在「不同步的工作区」里的本机会话（老宿主没有这一项）：同样只报一句。
+   *
+   * 它们与空白会话分开数：空白是"没什么可传"，这一项是"用户说了这块不算"——把两者并成一句，用户会以为
+   * 排除没生效。这一条也只是**报告**：它不是这次做过的决定，是配置在那儿。
+   */
+  const syncExcluded = syncPlan?.excluded?.length ?? 0
   /** 别处删过、本机这份更旧的那些：这次跟着删（先进备份，见 `SyncDeletedEntry`）。 */
   const syncDeleted = syncPlan?.deleted ?? []
   // 只留"有信息量"的没动项：`identical` 是"远端已经有这一份"，整库同步时它是最多也最没用的一类。
@@ -928,7 +935,8 @@ export function SyncPanel({
       ? []
       : [
           ...syncPlan.pull
-            .filter((entry) => entry.action === 'skip')
+            // `excluded` 是"这块目录本来就不参与"，不是"这次决定不动"：它已经在脚注里报过一句了。
+            .filter((entry) => entry.action === 'skip' && entry.code !== 'excluded')
             .map((entry): SyncKeptRow => ({ side: 'pull', entry })),
           ...syncPlan.push
             .filter((entry) => entry.action === 'skip' && entry.code !== 'identical')
@@ -1307,9 +1315,10 @@ export function SyncPanel({
               脚注清单：空白会话的去处、附件对象还要对一遍——两件事都是"表里没有、但这一趟会碰到"的交代。
               原来它们是两行同款的 12px 灰字，混在正文里；收成一条清单之后与结论、数字分得开。
             */}
-            {(syncBlank > 0 || (syncClean && facts?.attachments === true)) && (
+            {(syncBlank > 0 || syncExcluded > 0 || (syncClean && facts?.attachments === true)) && (
               <ul className="dsm-listPlain dsm-planNotes">
                 {syncBlank > 0 && <li>{t('sync.skippedBlank', { count: syncBlank })}</li>}
+                {syncExcluded > 0 && <li>{t('sync.skippedExcluded', { count: syncExcluded })}</li>}
                 {syncClean && facts?.attachments === true && <li>{t('sync.nothingAttachments')}</li>}
               </ul>
             )}
