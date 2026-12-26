@@ -549,6 +549,44 @@ function loadBundle({ firstNull, panel, arrays, strings, nulls, meta, fetch, pro
          * 用例要核"这条提示写的是什么"，去 `recorded` 里找 `Tooltip` 这个组件元素读 `label`。
          */
         Tooltip: (props) => props.children,
+        /*
+         * 设置表单那一套的假对象：真的 `SettingsForm` 画字段、失败说明和一枚「保存」，两种字段各画一个
+         * 带标签的输入框。用例核的是入参：哪几栏走官方字段、值与徽标对不对、保存按不按得动。
+         */
+        SettingsForm: (props) =>
+          react.createElement(
+            'form',
+            { 'data-settings-form': 'true' },
+            props.children,
+            props.state.failed ? react.createElement('p', { role: 'status' }, props.labels.saveFailed) : null,
+            react.createElement(
+              'button',
+              { type: 'button', disabled: !props.state.dirty || props.state.invalid || props.state.saving, onClick: props.onSave },
+              props.state.saving ? props.labels.saving : props.labels.save,
+            ),
+          ),
+        SettingsValueField: (props) =>
+          react.createElement('input', {
+            id: props.id,
+            type: 'text',
+            value: props.text,
+            placeholder: props.placeholder,
+            disabled: props.disabled,
+            'aria-label': props.label,
+            'data-settings-field': 'value',
+            'data-overridden': props.overridden,
+            onChange: (event) => props.onEdit(event.target.value),
+          }),
+        SettingsSecretField: (props) =>
+          react.createElement('input', {
+            id: props.id,
+            type: 'password',
+            value: props.text,
+            disabled: props.disabled,
+            'aria-label': props.label,
+            'data-settings-field': 'secret',
+            onChange: (event) => props.onEdit(event.target.value),
+          }),
         MenuSurface: (props) => react.createElement('div', props, props.children),
         Pill: (props) => react.createElement('span', {}, props.children),
         IconSlidersTwoOutlineRegular: () => null,
@@ -1436,8 +1474,8 @@ test('客户端产物：同步预览读的也是一条事件流（不是等一�
 
 
 /** 同步设置表单的读写面：给定 `sync` 那一节的值，写入一律接受。 */
-function syncForms(sync) {
-  const snapshot = { status: 'ready', writable: true, value: { sync } }
+function syncForms(sync, user) {
+  const snapshot = { status: 'ready', writable: true, value: { sync }, user }
   return { get: () => ({ getSnapshot: () => snapshot, subscribe: () => () => {}, mutate: async () => true }) }
 }
 
@@ -1461,6 +1499,26 @@ test('同步设置：「不同步的工作区」用候选面板挑，不用浏�
   const bare = elementsOf(settingsOf(mount({ configForms, meta: base })))
   assert.equal(picks(bare).length, 0)
   assert.equal(bare.filter((node) => node.type === 'input' && node.props.placeholder === '/opt/work/scratch').length, 2)
+})
+
+test('同步设置：外框与单值字段都是官方的设置表单组件', { skip }, () => {
+  const configForms = syncForms({ url: 'https://dav.example.com/dsh', timeoutMs: 30000 }, { sync: { url: 'https://dav.example.com/dsh' } })
+  const nodes = elementsOf(settingsOf(mount({ configForms, meta: { sessionsRoot: '/s', registryPath: '/r' } })))
+  assert.equal(nodes.filter((node) => node.props['data-settings-form'] === 'true').length, 1, '外框是官方 SettingsForm')
+  const fields = nodes.filter((node) => node.props['data-settings-field'] === 'value')
+  assert.deepEqual(
+    fields.map((node) => [node.props['aria-label'], node.props['data-overridden']]),
+    [
+      ['sync.field.url', true],
+      ['sync.field.machine', false],
+      ['sync.field.timeout', false],
+      ['sync.field.user', false],
+    ],
+    '四栏都走官方字段，徽标只亮在用户层写过的那一栏',
+  )
+  const save = nodes.filter((node) => node.type === 'button' && node.props.children === 'save')
+  assert.equal(save.length, 1, '「保存」只有外框自带的那一枚')
+  assert.equal(save[0].props.disabled, true, '没有改动时按不动')
 })
 
 test('样式源码：CSS 正文里没有反引号（模板字面量会被提前截断）', () => {

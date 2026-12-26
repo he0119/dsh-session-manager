@@ -58,14 +58,11 @@ export function PluginConfigCard({ view, t }: PluginConfigCardProps): React.Reac
 
   if (view !== 'page') return null
   return (
-    <div className="dsm-settingPrefs">
-      {/*
-        按**功能**分组，一组一个标题（现在是「同步」一组）。以后再加别的组（比如会话库相关的选项）就
-        在下面照同一形状再排一个 .dsm-settingGroup——组与组之间由 CSS 画一条发丝线。这个形状照
-        `dsh-context` 那张插件页配置卡：组标题 16/600，组里一行一件事。
-      */}
-      <div className="dsm-settingGroup" role="group" aria-label={t('sync.config.title')}>
-        <div className="dsm-settingGroupTitle">{t('sync.config.title')}</div>
+    <section aria-labelledby="dsm-config-sync">
+      {/* 按**功能**分节，一节一个标题（现在只有「同步」），标题照官方插件设置页的分节标题。 */}
+      <h3 className="dsm-configHeading" id="dsm-config-sync">
+        {t('sync.config.title')}
+      </h3>
       {/*
         保存之后让侧栏那一页重读一次宿主事实（它可能正开着）。没有那条连接时 `refresh()` 什么都不做，
         所以这里不必判断"页面在不在"。
@@ -77,7 +74,6 @@ export function PluginConfigCard({ view, t }: PluginConfigCardProps): React.Reac
         {...(meta?.sync == null ? {} : { machineDefault: meta.sync.machineId })}
         onSaved={() => panelEvents.refresh()}
       />
-      </div>
-    </div>
+    </section>
   )
 }

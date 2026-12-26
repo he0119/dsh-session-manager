@@ -190,6 +190,8 @@
   就能把宿主主线程按住一两秒；现在包走线程池的 `readBundleAsync()`、日志走分块让出的
   `decodeLogTextChunked()`，判出来的关系再按两边全部代次的哈希记进 `contentRelationCache`，两边都没
   再动的那一对第二轮不再从远端重取。
+- [设置页用官方表单组件](../.agents/notes/implemented/bug-fix/2026-12-26-settings-page-uses-the-official-form.md)：
+  外框与单值字段用官方 `SettingsForm` 那一套，不给输入框写固定宽度，手机上标签才不会被挤成一字一行。
 - [配置在插件页，侧栏那一页做事](../.agents/notes/implemented/architecture/2026-11-12-config-on-plugin-page.md)：
   「会话管理」两个落点：侧栏那页（`main` + `sidebar.panellist`，同 id 配对）做事，标题右边一枚
   「设置」跳到插件页，配置挂 `plugins.bundle.config`（按包名作键），其中有「同步」一节。

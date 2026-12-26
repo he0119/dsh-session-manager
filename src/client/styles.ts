@@ -48,28 +48,18 @@ export const CSS = `
  * 形态定宽（见 .dsm-workDialog）。
  */
 /*
- * 插件页里这一包的那格配置（plugins.bundle.config）。形状照 dsh-context 那张配置卡：一组一个标题
- * （16/600），组里一行一件事——标签与说明在左、控件在右；组与组之间一条发丝线。控件外观仍归官方
- * 控件库，这里只管摆位与分组。
+ * 插件页里这一包的那格配置（plugins.bundle.config）。外框与单值字段是官方的 SettingsForm 那一套，这里只给
+ * 官方没有现成字段的那几栏（映射表、排除表、自动三选一、测试连接）排版：标签在上、控件占满整行、说明在下，
+ * 间距与字号照官方字段那份样式（12px 上下留白、6px 间距、标签 13/500、说明 12px）。
  */
-.dsm-settingPrefs { padding: 4px 0; display: flex; flex-direction: column; }
-.dsm-settingGroup { display: flex; flex-direction: column; gap: 2px; }
-.dsm-settingGroup + .dsm-settingGroup {
-  border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.16));
-  margin-top: 18px;
-  padding-top: 18px;
-}
-.dsm-settingGroupTitle { color: var(--dsw-alias-label-primary, #1f2329); font-size: 16px; font-weight: 600; line-height: 24px; }
-.dsm-settingRow { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
-.dsm-settingText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.dsm-settingLabel { color: var(--dsw-alias-label-primary, #1f2329); font-size: 14px; line-height: 22px; }
-/* 标签那一行的横排（标签 + 一枚状态标签，比如密码的「已配置」）。 */
-.dsm-settingLabelRow { display: flex; align-items: center; gap: 6px; }
-.dsm-settingNote { color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 1.5; }
-.dsm-settingColumn { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
-/* 右侧那一列控件固定宽度：一行一件事，不随窗口拉成一条长条。 */
-.dsm-settingInput { flex: none; width: 320px; }
-.dsm-settingColumn > .dsm-settingInput, .dsm-mapRow > .dsm-settingInput { width: auto; flex: 1 1 12rem; min-width: 0; }
+.dsm-configHeading { margin: 0; padding-bottom: 12px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.dsm-configField { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 0; border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.16)); }
+.dsm-configLabel { color: var(--dsw-alias-label-primary, #1f2329); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.dsm-configMessage { color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 12px; line-height: 1.5; }
+.dsm-configMessage > p { margin: 0; }
+.dsm-configResult { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.dsm-configResult:empty { display: none; }
+.dsm-configField > [role='tablist'] { align-self: flex-start; max-width: 100%; }
 
 .dsm-globalPage {
   display: flex;
@@ -1134,32 +1124,8 @@ export const CSS = `
 /* 路径映射：一行一条，左右各一个输入框、右边一个删除；窄屏时整行换行而不是把输入框压扁。 */
 .dsm-mapRows { display: flex; flex-direction: column; gap: 6px; }
 .dsm-mapRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.dsm-mapRow > .dsm-input { flex: 1 1 12rem; min-width: 0; }
+.dsm-mapRow > .dsm-mapInput { flex: 1 1 12rem; min-width: 0; }
 .dsm-mapArrow { color: var(--dsw-alias-label-secondary, #646a73); }
-/* 同步设置表单：字段一列排开，配对的两个字段并排一行（窄屏自动换行）。 */
-.dsm-syncForm { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 2px; }
-/*
- * 表单底部那一块（动作行 + 探测结论）：动作行里是「保存 / 测试连接 / 放弃改动」，探测的说明与结论另起
- * 一行紧贴在下面。
- *
- * 是一列而不是一行，就为了结论要跟着按钮走：按一下按钮，答案就该出现在按的地方。这一块整体摆在表单
- * 哪一头、为什么，见 SyncConfigForm.tsx 里那段说明。
- */
-.dsm-syncTools { display: flex; flex-direction: column; gap: 6px; margin-bottom: 2px; }
-/*
- * 设置页那种"标题 + 说明 + 右端一个开关"的行。规格照内建设置页的开关行量出来的（
- * dsh-client-ui-settings-general 的 DeveloperToolsRow）：行是 space-between 的两端对齐、纵向居中、
- * 间距 24px；标题 14px/20px（正文那一档），说明 12px/18px 且用次要色（与 dsm-hint 同一档）。
- *
- * 本仓不给它加分割线：内建那一行上下都有 border-bottom，是因为通用设置页把若干行叠成一列；这里只有
- * 这一行，加线反而像把表单切开。
- */
-/* 自动那一档的三选一控件：与原来的开关同一摆法（顶到右端、不撑高那一行）。 */
-.dsm-toggleRow > [role='tablist'] { flex: none; }
-.dsm-toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.dsm-toggleText { min-width: 0; }
-.dsm-toggleTitle { font-size: 14px; line-height: 20px; }
-.dsm-toggleDesc { margin-top: 4px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 18px; }
 .dsm-options { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 /* 一枚勾选 + 它自己那句说明：块内 6px（说明属于这枚勾），块与块之间照旧由对话框正文那 20px 管。 */
 .dsm-fieldGroup { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

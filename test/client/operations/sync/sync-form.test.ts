@@ -20,6 +20,7 @@ import {
   mappingProblems,
   mappingRows,
   mappingValue,
+  overriddenAfterSave,
   passwordRefOf,
   savePlan,
   SYNC_SECTION,
@@ -234,6 +235,16 @@ test('同步设置：留空的密码不写、输了的才写，且写进配置�
   assert.equal(savePlan(draft, value, 'hunter2', false).password, undefined)
   // 只有密码变了也算脏（配置编辑可以是空数组），否则「保存」按钮永远点不亮。
   assert.deepEqual(savePlan(draft, value, 'hunter2', true).ops, [])
+})
+
+test('同步设置：「已覆盖」看保存之后用户层里有没有这一栏', () => {
+  const value = { url: 'https://dav.example.com', timeoutMs: 30000 }
+  const draft = draftFrom(value)
+  assert.equal(overriddenAfterSave('timeoutMs', draft, value, undefined), false, '生效值来自默认：不算覆盖')
+  assert.equal(overriddenAfterSave('timeoutMs', draft, value, { sync: { timeoutMs: 30000 } }), true, '等于默认值的覆盖仍是覆盖')
+  assert.equal(overriddenAfterSave('url', { ...draft, url: '' }, value, { sync: { url: value.url } }), false, '清空等于退回默认')
+  assert.equal(overriddenAfterSave('machineId', { ...draft, machineId: 'nas' }, value, {}), true, '新填的值保存后就是覆盖')
+  for (const user of [null, 'x', { sync: null }]) assert.equal(overriddenAfterSave('url', draft, value, user), false)
 })
 
 test('同步设置：测试连接的结论翻成哪一句（判定在宿主侧，这一层只挑句子）', () => {
