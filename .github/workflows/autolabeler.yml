@@ -3,9 +3,11 @@ name: Autolabeler
 # 只做一件事：按 PR 标题（约定式提交）给 PR 补标签，供 .github/release.yml 给 Release 日志分组。
 # PR 标题本来就是 `feat: …` 这种形状，所以规则直接读标题，不需要新约定。
 #
-# fork 来的 PR 拿不到写权限，打不上标签；真有外部贡献者时改成 pull_request_target。
+# 用 pull_request_target 而不是 pull_request：fork 来的 PR 在后者那里只有只读权限，打不上标签。
+# 它跑的是目标分支上的这份工作流，并且带写权限，所以这里**不许** checkout 或执行 PR 里的代码；
+# 只读标题与分支名是安全的。
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize]
 
 permissions:

@@ -118,8 +118,12 @@ Release 条目里的变更列表由 GitHub 自动生成（`gh release create --g
 `.github/autolabeler.yml` 里的正则打标签。因此 **PR 标题必须写成约定式提交**（`feat: …`、`fix: …`），
 写成「修个 bug」只会进兜底那一节。
 
-两个已知边界：fork 来的 PR 拿不到写权限，打不上标签；`chore!:` 这种同时命中破坏性变更与维护的标题，
-落进哪一节由 `.github/release.yml` 里的**顺序**决定——它就是靠顺序把破坏性变更提到最前面的。
+`chore!:` 这种同时命中破坏性变更与维护的标题，落进哪一节由 `.github/release.yml` 里的**顺序**决定——
+它就是靠顺序把破坏性变更提到最前面的。
+
+这个工作流用 `pull_request_target` 触发，fork 来的 PR 也能打上标签；它带写权限，因此不许在里面取出或
+执行 PR 的代码，依据见
+[补标签的工作流也管 fork 来的 PR](../.agents/notes/implemented/process/2026-12-26-autolabeler-covers-fork-prs.md)。
 
 ## 为什么标签要在本地打、且必须打在 main 顶端
 
@@ -181,4 +185,4 @@ insert 的 `name` 必须等于 `package.json` 的包名。
 - `.github/workflows/publish.yml`：推 `v*` 标签时先复用一遍上面的检查，再依次做三道落点校验、
   安装依赖、构建、打包自检、发布到 npm、建 Release。发布工作流共用 `npm-release` 并发组。
 - `.github/workflows/autolabeler.yml`：PR 打开 / 重开 / 更新时按标题补标签，供
-  `.github/release.yml` 给 Release 日志分组（fork 的 PR 打不上标签）。
+  `.github/release.yml` 给 Release 日志分组（fork 的 PR 也管）。
