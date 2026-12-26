@@ -367,6 +367,27 @@ export function draftOps(draft: SyncDraft, value: SyncSectionValue): SyncPathOp[
   return ops
 }
 
+/** 表单上的单值文本栏（官方 `SettingsValueField` 画的那几栏）。 */
+export type SyncTextField = 'url' | 'machineId' | 'username' | 'timeoutMs'
+
+/**
+ * 保存之后用户层里会不会有这一栏，也就是「已覆盖」徽标亮不亮（与官方 `SettingsFormModel` 同一个判据）。
+ *
+ * 没动过的栏看用户层里**有没有**这一项，不比较值：等于默认值的覆盖仍是覆盖。改过的栏看草稿：清空等于退回
+ * 默认，填了东西就是覆盖。
+ * @param key 哪一栏。
+ * @param draft 草稿。
+ * @param value 当前生效值。
+ * @param user 宿主给的用户层原文。
+ * @returns 保存后这一栏是否由用户层提供。
+ */
+export function overriddenAfterSave(key: SyncTextField, draft: SyncDraft, value: SyncSectionValue, user: unknown): boolean {
+  const text = draft[key].trim()
+  if (text !== String(value[key] ?? '')) return text !== ''
+  const stored = (user as { sync?: unknown } | null | undefined)?.sync
+  return stored !== null && typeof stored === 'object' && Object.hasOwn(stored, key)
+}
+
 /** 草稿里那几个能挡住保存的问题（空数组＝可以保存）；同样是码，文案在字典里。 */
 export type DraftProblem = { code: 'timeoutNotPositive' } | { code: 'mapping'; problem: MappingProblem }
 

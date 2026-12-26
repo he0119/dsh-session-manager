@@ -17,8 +17,8 @@ Status: implemented
   `sidebar.panellist` 放侧栏那一行图标，两者用同一个 id（`session-manager`）配对——宿主按 id 把侧栏
   那条指到主栏那一页。标题右边一枚「插件设置」，跳插件页。
 - **配置放插件页**：`plugins.bundle.config`（按包名作键，`view: 'page'`）挂 `PluginConfigCard`，里面
-  按功能分组（现在是一组「同步」：一行一件事，标签与说明在左、控件靠右，组标题 16px/600，组间一条
-  发丝线——形状照 `dsh-context` 的 `settingsCard.tsx`）。**设置页里不留本包的
+  按功能分节（现在只有「同步」一节），排法用官方设置表单组件，见
+  [设置页用官方表单组件](../bug-fix/2026-12-26-settings-page-uses-the-official-form.md)。**设置页里不留本包的
   入口**——那边是官方那几页（通用 / 模型 / 插件 / 账户 / Agent 预设）的位置，插件自己的东西归插件页。
   这一格读一次 `/meta`（不扫库）只为拿到机器名那一栏的灰字。
 

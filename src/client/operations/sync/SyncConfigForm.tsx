@@ -11,8 +11,7 @@
  *     文档），逐字提交会让每次击键都变成一次文档写入，而用户根本没法预览自己写了什么；
  *   - **只提交改动过的字段**：没动过的字段不发编辑，否则用户层里会攒下一堆"等于默认值"的覆盖，
  *     界面上那些字段从此都顶着「已覆盖」徽标（判据见 syncForm.ts 的 draftOps）；
- *   - **密码直接输入、值不进配置**：那个框是 `type=password` 的官方 `Input`（旁边的状态标签说明配没
- *     配），保存时
+ *   - **密码直接输入、值不进配置**：那一栏是官方 `SettingsSecretField`（标签旁的徽标说明配没配），保存时
  *     把输入的密码写进宿主凭据库（`remote.credentials` 的 `set`），配置里只有引用名——与 DSH 自己
  *     的标准一致（配置携带引用，值归凭据提供方）。所以那个框永远从空白开始：没有任何一条读路径会把
  *     值送回来，界面只能报"配没配、能不能写"（`describe`）。留空 = 不动已存的那一个；
@@ -28,7 +27,14 @@
 
 import * as React from 'react'
 
-import { Button, Input, SegmentedControl, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button,
+  Input,
+  SegmentedControl,
+  SettingsForm,
+  SettingsSecretField,
+  SettingsValueField,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import { testSync, type SyncTestResponse } from '../../api.ts'
 import { getCredentialsApi, type CredentialInfo } from '../../credentials.ts'
@@ -36,6 +42,7 @@ import {
   draftFrom,
   draftProblems,
   getSyncConfigApi,
+  overriddenAfterSave,
   passwordRefOf,
   savePlan,
   syncSectionOf,
@@ -44,6 +51,7 @@ import {
   type MappingRow,
   type SyncDraft,
   type SyncFormSnapshot,
+  type SyncTextField,
 } from './syncForm.ts'
 import type { Translate } from '../../shared/i18n/locales.ts'
 import { directoryTargetRows } from '../../shared/logic/planRows.ts'
@@ -62,98 +70,44 @@ function problemText(problem: MappingProblem, t: Translate): string {
 }
 
 /**
- * 一行设置：左边是标签与它的说明，右边是输入框。
+ * 控件库里没有现成字段的那几栏（映射表、排除表、自动三选一、测试连接）用的外壳。
  *
- * 形状照 `dsh-context` 那张插件页配置卡（`.lc-settings-row`）：标签占满左侧、控件靠右，一行一件事；
- * 说明压在标签下面（12px 灰字），不占右侧那一列。输入框本身仍是官方 `Input`——外观归控件库，这里只
- * 决定它摆在哪、多宽。
+ * 排法与官方 `SettingsValueField` 相同：标签在上，控件占满整行，说明在下。单值的栏一律直接用官方字段，
+ * 不走这里。
  */
-function SettingRow({
-  label,
-  hint,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string
-  hint: string
-  value: string
-  onChange: (text: string) => void
-  placeholder?: string
-}): React.ReactElement {
-  return (
-    <label className="dsm-settingRow">
-      <span className="dsm-settingText">
-        <span className="dsm-settingLabel">{label}</span>
-        <span className="dsm-settingNote">{hint}</span>
-      </span>
-      <Input
-        className="dsm-settingInput"
-        type="text"
-        value={value}
-        placeholder={placeholder ?? ''}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
-  )
-}
-
-/**
- * 一行「密码」：形状与别的行一样（标签与说明在左、控件在右），控件是 `type=password` 的官方 `Input`，
- * 标签旁边多一枚状态标签（已配置 / 未设置）。
- *
- * 为什么不用控件库的 `SettingsSecretField`：那个是一个**整块的字段**（自己画标签、徽标、输入框、说明
- * 四层，竖着排），放进这张横排的卡里就是唯一一行长得不一样的东西——左列空着、控件占满整行。它的语义
- * （只写、留空即保留、关掉自动填充）本页自己就有：值不进响应，留空时保存不写 `password`。
- */
-function SecretRow({
+function FieldBlock({
   id,
   label,
   hint,
-  text,
-  stateLabel,
-  configured,
-  disabled,
-  onEdit,
+  problems = [],
+  children,
 }: {
   id: string
   label: string
   hint: string
-  text: string
-  stateLabel: string
-  configured: boolean
-  disabled: boolean
-  onEdit: (text: string) => void
+  /** 这一栏自己的问题；有问题时替掉说明，与官方字段同一个规矩。 */
+  problems?: readonly string[]
+  children: React.ReactNode
 }): React.ReactElement {
   return (
-    <label className="dsm-settingRow" htmlFor={id}>
-      <span className="dsm-settingText">
-        <span className="dsm-settingLabelRow">
-          <span className="dsm-settingLabel">{label}</span>
-          <Tag className="dsm-tag" tone={configured ? 'neutral' : 'quiet'}>
-            {stateLabel}
-          </Tag>
-        </span>
-        <span className="dsm-settingNote">{hint}</span>
+    <div className="dsm-configField" role="group" aria-labelledby={`${id}-label`} aria-describedby={`${id}-message`}>
+      <span className="dsm-configLabel" id={`${id}-label`}>
+        {label}
       </span>
-      <Input
-        id={id}
-        className="dsm-settingInput"
-        type="password"
-        autoComplete="new-password"
-        value={text}
-        disabled={disabled}
-        onChange={(event) => onEdit(event.target.value)}
-      />
-    </label>
+      {children}
+      <div className="dsm-configMessage" id={`${id}-message`}>
+        {problems.length === 0 ? hint : problems.map((text) => <p key={text} className="dsm-warn">{text}</p>)}
+      </div>
+    </div>
   )
 }
 
 /**
  * 同步设置表单。
  *
- * `overridden` 是"用户层里已经有了这一项"——它不比较值，因为一个等于默认值的覆盖仍然是覆盖。
- * 用户点了「恢复默认」之后那个徽标才会消失。
+ * 外框与单值字段都是官方的设置表单组件（`SettingsForm` / `SettingsValueField` / `SettingsSecretField`），
+ * 与官方插件的设置页同一个样子；窄屏也由它们负责。「已覆盖」徽标的判据见 syncForm.ts 的
+ * `overriddenAfterSave()`。
  */
 export function SyncConfigForm({
   t,
@@ -322,6 +276,7 @@ export function SyncConfigForm({
   const plan = savePlan(view, section, password, credentials !== undefined)
   const dirty = plan.ops.length > 0 || plan.password !== undefined
   const canSave = snapshot.writable && dirty && problems.length === 0 && !saving
+  const disabled = !snapshot.writable || saving
 
   // 「测试连接」测的是**已保存的**配置：宿主的运行时按配置现读（密码也从凭据库里现解析），所以草稿
   // 还没保存时先别测——否则会拿旧地址、旧密码测出一个结论，而用户以为测的是刚敲进去的那一份。
@@ -387,61 +342,88 @@ export function SyncConfigForm({
     })()
   }
 
+  /** 单值字段共用的那几个 props：草稿文字、徽标、恢复默认（清空草稿，保存时退回组合层）。 */
+  const field = (key: SyncTextField) => ({
+    id: `dsm-sync-${key}`,
+    text: view[key],
+    overridden: overriddenAfterSave(key, view, section, snapshot.user),
+    invalid: false,
+    invalidLabel: '',
+    overriddenLabel: t('sync.form.overridden'),
+    resetLabel: t('sync.form.reset'),
+    disabled,
+    onEdit: (text: string) => edit({ [key]: text }),
+    onReset: () => edit({ [key]: '' }),
+  })
+  const mappingProblems = problems.flatMap((problem) => (problem.code === 'mapping' ? [problemText(problem.problem, t)] : []))
+
   return (
-    <div className="dsm-syncForm">
-      <SettingRow
+    <SettingsForm
+      flushStart
+      labels={{
+        unavailable: t('sync.form.unavailable'),
+        readOnly: t('sync.form.readOnly'),
+        // 宿主拒了密码那一笔时说它的原话，否则用通用那句。
+        saveFailed: credentialError ?? t('sync.form.saveFailed'),
+        save: t('save'),
+        saving: t('sync.form.saving'),
+      }}
+      state={{ available: true, writable: snapshot.writable, dirty, invalid: problems.length > 0, saving, failed }}
+      onSave={save}
+      onDiscard={discard}
+    >
+      <SettingsValueField
+        {...field('url')}
         label={t('sync.field.url')}
         hint={t('sync.field.urlHint')}
-        value={view.url}
-        onChange={(url) => edit({ url })}
         placeholder="https://dav.example.com/dsh"
       />
-      <SettingRow
+      <SettingsValueField
+        {...field('machineId')}
         label={t('sync.field.machine')}
         hint={t('sync.field.machineHint')}
-        value={view.machineId}
-        onChange={(machineId) => edit({ machineId })}
         // 留空时宿主用主机名顶上：把那个名字写成灰字，用户才知道"空着会叫什么"。
         placeholder={machineDefault ?? ''}
       />
-      <SettingRow
+      <SettingsValueField
+        {...field('timeoutMs')}
         label={t('sync.field.timeout')}
         hint={t('sync.field.timeoutHint')}
-        value={view.timeoutMs}
-        onChange={(timeoutMs) => edit({ timeoutMs })}
+        numeric
+        invalid={problems.some((problem) => problem.code === 'timeoutNotPositive')}
+        invalidLabel={t('sync.field.timeoutInvalid')}
         placeholder="30000"
       />
-      <SettingRow
-        label={t('sync.field.user')}
-        hint={t('sync.field.userHint')}
-        value={view.username}
-        onChange={(username) => edit({ username })}
-      />
-      {credentials === undefined && <p className="dsm-hint">{t('sync.password.unavailable')}</p>}
-      {credentials !== undefined && (
-        <SecretRow
-          id="dsm-dav-password"
+      <SettingsValueField {...field('username')} label={t('sync.field.user')} hint={t('sync.field.userHint')} />
+      {credentials === undefined ? (
+        <FieldBlock id="dsm-sync-password" label={t('sync.field.password')} hint={t('sync.password.unavailable')}>
+          {null}
+        </FieldBlock>
+      ) : (
+        <SettingsSecretField
+          id="dsm-sync-password"
           label={t('sync.field.password')}
           hint={credential.writable ? t('sync.field.passwordHint') : t('sync.password.shadowed')}
           text={password}
-          disabled={!snapshot.writable || !credential.writable}
+          disabled={disabled || !credential.writable}
           configured={credential.configured}
           stateLabel={credential.configured ? t('sync.password.set') : t('sync.password.unset')}
           onEdit={editPassword}
         />
       )}
-      <div className="dsm-settingColumn">
-        <span className="dsm-settingText">
-          <span className="dsm-settingLabel">{t('sync.field.mapping')}</span>
-          <span className="dsm-settingNote">{t('sync.field.mappingHint')}</span>
-        </span>
-        {view.mapping.length === 0 && <span className="dsm-settingNote">{t('sync.field.mappingEmpty')}</span>}
+      <FieldBlock
+        id="dsm-sync-mapping"
+        label={t('sync.field.mapping')}
+        hint={t('sync.field.mappingHint')}
+        problems={mappingProblems}
+      >
+        {view.mapping.length === 0 && <span className="dsm-configMessage">{t('sync.field.mappingEmpty')}</span>}
         {view.mapping.length > 0 && (
           <div className="dsm-mapRows">
             {view.mapping.map((row, index) => (
               <div className="dsm-mapRow" key={index}>
                 <Input
-                  className="dsm-settingInput"
+                  className="dsm-mapInput"
                   type="text"
                   list={remoteCwds.length > 0 ? 'dsm-mapRemoteCwds' : undefined}
                   aria-label={t('sync.map.remoteLabel', { line: index + 1 })}
@@ -453,7 +435,7 @@ export function SyncConfigForm({
                   →
                 </span>
                 <Input
-                  className="dsm-settingInput"
+                  className="dsm-mapInput"
                   type="text"
                   aria-label={t('sync.map.localLabel', { line: index + 1 })}
                   placeholder="/opt/work/proj"
@@ -481,7 +463,7 @@ export function SyncConfigForm({
             {t('sync.map.add')}
           </Button>
         </div>
-      </div>
+      </FieldBlock>
 
       {/*
        * 「不同步的工作区」：紧跟在映射表后面，因为两者回答的是同一类问题——"哪些目录参与"（映射是"远端那个
@@ -490,19 +472,15 @@ export function SyncConfigForm({
        * 让它**按本机路径填**而不是选一台机器的某个工作区：排除是每台机器自己的事（`E:\R9000X` 只在那台
        * 机器上存在），列表里摆一份"别的机器的工作区"只会让用户以为改了这里两台都会变。
        */}
-      <div className="dsm-settingColumn">
-        <span className="dsm-settingText">
-          <span className="dsm-settingLabel">{t('sync.field.exclude')}</span>
-          <span className="dsm-settingNote">{t('sync.field.excludeHint')}</span>
-        </span>
-        {view.exclude.length === 0 && <span className="dsm-settingNote">{t('sync.field.excludeEmpty')}</span>}
+      <FieldBlock id="dsm-sync-exclude" label={t('sync.field.exclude')} hint={t('sync.field.excludeHint')}>
+        {view.exclude.length === 0 && <span className="dsm-configMessage">{t('sync.field.excludeEmpty')}</span>}
         {view.exclude.length > 0 && (
           <div className="dsm-mapRows">
             {view.exclude.map((row, index) => (
               <React.Fragment key={index}>
                 <div className="dsm-mapRow">
                   <Input
-                    className="dsm-settingInput"
+                    className="dsm-mapInput"
                     type="text"
                     aria-label={t('sync.exclude.label', { line: index + 1 })}
                     placeholder="/opt/work/scratch"
@@ -553,15 +531,14 @@ export function SyncConfigForm({
             {t('sync.exclude.add')}
           </Button>
         </div>
-      </div>
+      </FieldBlock>
 
       {/*
-       * 自动那一档摆在**最后**：前三栏是"怎么连"（URL / 机器标识 / 超时），中间是"怎么认证"，再下面
+       * 自动那一档摆在这些字段**后面**：前三栏是"怎么连"（URL / 机器标识 / 超时），中间是"怎么认证"，再下面
        * 是"应用到哪"（路径映射）——这三组说的是"这条通道是什么"。自动不一样，它说的是"连上之后让它自己
        * 怎么跑"，是另一件事；夹在连接参数与认证之间会把那一组自然的分组切成两半。
        *
-       * 摆最后还有个位置上的好处：它紧挨着「保存」，而它是个**存了才生效**的选择（生效与否由宿主按已
-       * 保存的那两栏判，草稿里改了不保存也没用）。
+       * 它是个**存了才生效**的选择（生效与否由宿主按已保存的那两栏判，草稿里改了不保存也没用）。
        *
        * 没有"间隔"那一栏：什么时候跑由安静窗口决定（本机停手 5 分钟），不是一个可调的周期（见
        * [那篇决策](../../../../.agents/notes/implemented/simplification/2026-10-21-auto-push-only-after-a-turn.md)
@@ -577,15 +554,11 @@ export function SyncConfigForm({
        *
        * 控件用官方 `SegmentedControl`（`role="tablist"` 那一套）：它是设置页里"三选一"的现成原语。
        */}
-      <div className="dsm-toggleRow">
-        <div className="dsm-toggleText">
-          <div className="dsm-toggleTitle">{t('sync.field.auto')}</div>
-          <div className="dsm-toggleDesc">{autoHint}</div>
-        </div>
+      <FieldBlock id="dsm-sync-auto" label={t('sync.field.auto')} hint={autoHint}>
         <SegmentedControl
           id="dsm-auto-mode"
           value={view.auto}
-          disabled={!snapshot.writable}
+          disabled={disabled}
           label={t('sync.field.auto')}
           options={[
             { value: 'off', label: t('sync.field.auto.off') },
@@ -594,59 +567,28 @@ export function SyncConfigForm({
           ]}
           onChange={(next) => edit({ auto: next as SyncDraft['auto'] })}
         />
-      </div>
+      </FieldBlock>
       {/*
-       * 动作行：保存是**写**（配置 + 凭据库、作用于草稿），「测试连接」紧跟它——它测的是**已保存**的
-       * 配置，所以按完保存、草稿一干净，这枚按钮就在原地当场变成可用。
-       *
-       * 不把它摆到表单最上面去：那样在"第一次配"这条路上根本用不了——地址还没存过，`canTest` 先是
-       * 假的，用户得填完、存好、再翻回最上面去按；「只读工具」这条标准是给「刷新 / 全选」那种**列表**
-       * 工具留的，而这一枚是**配置校验**，它的输入就是刚存下去的那份配置，摆在哪一步之后是明确的。
+       * 「测试连接」：测的是**已保存**的配置，所以有草稿时按不动，说明那一行改说"先保存"。它排在最后，
+       * 紧挨着外框自带的「保存」：按完保存、草稿一干净，这枚按钮当场可用，结论就出在按钮下面。
        */}
-      <div className="dsm-syncTools">
+      <FieldBlock
+        id="dsm-sync-test"
+        label={t('sync.test.label')}
+        hint={dirty ? t('sync.test.dirty') : t('sync.test.hint')}
+      >
         <div className="dsm-controls">
-          {/* 表单的主动作：写的是配置，走官方 primary。 */}
-          <Button variant="primary" size="sm" onClick={save} disabled={!canSave}>
-            {saving ? t('sync.form.saving') : t('save')}
-          </Button>
-          {/*
-           * 「测试连接」只读一次远端（PROPFIND）：照样走官方 outline——"不写入磁盘"不是裸着的理由，
-           * 内建设置页那枚同样只读的「打开配置文件」正是带边框的（量到 `border: rgba(0, 0, 0, 0.12) 1px`）。
-           */}
           <Button variant="outline" size="sm" onClick={testConnection} disabled={!canTest}>
             {testing ? t('sync.test.running') : t('sync.test.action')}
           </Button>
-          {/*
-           * 丢掉草稿、退回已保存的那份：动作行上的动作，走官方 outline。只在真有草稿时出场——没改动时它是个
-           * 永远按不动的按钮，占着主动作旁边的位置却什么都做不了（而且旁边的「未保存」已经把这个
-           * 状态说出来了）。
-           */}
-          {dirty && (
-            <Button variant="outline" size="sm" onClick={discard}>
-              {t('sync.form.discard')}
-            </Button>
-          )}
-          {!snapshot.writable && <span className="dsm-warn">{t('sync.form.readOnly')}</span>}
-          {problems.map((problem) => (
-            <span key={problem.code} className="dsm-warn">
-              {problem.code === 'mapping' ? problemText(problem.problem, t) : t('sync.field.timeoutInvalid')}
-            </span>
-          ))}
-          {failed && <span className="dsm-warn">{t('sync.form.saveFailed')}</span>}
-          {credentialError !== undefined && <span className="dsm-warn">{credentialError}</span>}
-          {snapshot.writable && dirty && problems.length === 0 && !failed && <span className="dsm-hint">{t('sync.form.unsaved')}</span>}
         </div>
-        {/*
-         * 探测的说明与结论紧跟在按钮那一行下面：按一下按钮，答案就该出现在按的地方。这一块留在
-         * 动作行里（同一个 dsm-syncTools 子树），由 test/client.test.mjs 按结构钉住。
-         */}
-        <span className="dsm-hint">{dirty ? t('sync.test.dirty') : t('sync.test.hint')}</span>
-        {testError !== undefined && <p className="dsm-warn">{testError}</p>}
-        {verdict !== undefined && (
-          <p className={testResult?.code === 'ok' ? 'dsm-ok' : 'dsm-warn'}>{t(verdict.key, verdict.params)}</p>
-        )}
-      </div>
-
-    </div>
+        <div className="dsm-configResult" role="status">
+          {testError !== undefined && <span className="dsm-warn">{testError}</span>}
+          {verdict !== undefined && (
+            <span className={testResult?.code === 'ok' ? 'dsm-ok' : 'dsm-warn'}>{t(verdict.key, verdict.params)}</span>
+          )}
+        </div>
+      </FieldBlock>
+    </SettingsForm>
   )
 }

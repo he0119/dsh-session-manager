@@ -406,7 +406,7 @@ tsconfig.client.json       Web Client 自己的类型工程（DOM + JSX；Host �
 | 文件 | 职责 |
 | --- | --- |
 | `src/client/operations/sync/SyncPanel.tsx` | 「同步」弹窗：同步按钮、三张按项目分组的计划表（会话名后面复用 `sessionList.tsx` 的类型标签）、按 phase 说话的进度块（见 `ProgressBlock.tsx`）——自动推送那一轮直接读页面那条连接上的 `auto-push` 一半（不另开流、不轮询：谁发起的一轮都会推过来），页面自己也不再发 `/meta` 与 `/state`，打开页面连一次 `GET /panel/events`、点「刷新」重连一次。 |
-| `src/client/operations/sync/SyncConfigForm.tsx` | 同步设置那张表单（自动推送那个开关摆在「超时（毫秒）」之后，用官方 `Switch`；保存走 `syncForm.ts` 那条路径）。 |
+| `src/client/operations/sync/SyncConfigForm.tsx` | 同步设置那张表单（外框与单值字段用官方 `SettingsForm` / `SettingsValueField` / `SettingsSecretField`；保存走 `syncForm.ts` 那条路径）。 |
 | `src/client/operations/sync/PluginConfigCard.tsx` | 插件页那一格配置卡（`plugins.bundle.config`，按包名作键）：里面只有 WebDAV 那张表单——配置一年改两次，不跟操作挤在同一页。 |
 | `src/client/operations/sync/SyncDiffDialog.tsx` | 同步页那枚「看差异」打开的**只读**比对视图（官方 `Modal`，三段：共有的折成一句、本机与远端各列一条尾巴，条目沿用内容视图那种事件卡头行）。 |
 | `src/client/operations/sync/syncForm.ts` | 同步设置的读写面（宿主设置接入点 `configForms`）与映射草稿的解析（表单上自动是**一行三选一**，草稿里收成 `auto: 'off' \| 'push' \| 'sync'` 一个值；换档时转成最小的那几条编辑——只推送写 `sync.autoPush` 并清掉 `autoSync`，双向反过来，关掉两栏都清）。 |
