@@ -206,8 +206,10 @@ export function syncHandlers(ctx: WebContext): SyncHandlers {
       projection,
       // 项目身份那份 git 缓存（入口注入的那一份，见 `ApiDeps.repoLocations`）。
       ...(deps.repoLocations === undefined ? {} : { repoLocations: deps.repoLocations }),
-      // 覆盖本机那份之前要问一句"这条还在跑吗"（与删除同一条理由：宿主手里有它的写句柄）。
+      // 覆盖本机那份之前要问一句"这条还在跑吗"（宿主手里有它的写句柄）。
       liveSessionIds,
+      // 「别处删过，这里跟着删」走官方删除接口（与界面的删除同一条路）。
+      sessionDeletion: () => deps.sessionDeletion?.(),
       // 拉取会把会话挂到目标工作区（改注册表）：整批应用之后由编排层统一处理交给宿主一次。
       hostRegistry,
       // 拉取来的会话在本机没有投影检查点：同一次统一处理里请宿主把列表元数据折出来（见 checkpoint-warm.ts）。

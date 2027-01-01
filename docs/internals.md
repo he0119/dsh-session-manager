@@ -237,7 +237,7 @@
 ## 什么算一族
 
 - [族的那条边只有子智能体，分叉不算](../.agents/notes/implemented/architecture/2026-09-30-only-subagent-edges-are-family.md)：
-  判据是 `parentSession` 加 `origin === "subagent"`。
+  判据是 `parentSession` 加 `origin === "subagent"`；只有删除另外带上侧边对话，与宿主的删除范围一致。
 - [点名父会话时子智能体跟着走](../.agents/notes/implemented/architecture/2026-09-28-naming-a-parent-takes-the-family-along.md)：
   迁移、删除、归档、导出四条路按族展开。
 - [子智能体不能被单独操作](../.agents/notes/implemented/architecture/2026-09-30-subagents-cannot-be-operated-alone.md)：
@@ -294,7 +294,8 @@
   （`src/shared/log/log-text-cache.ts`）：中位会话一页 1.6 s → 0.13 s，大日志的后续页 1.5～4 s → 十几毫秒。
 - [应用之后请宿主补投影检查点](../.agents/notes/implemented/bug-fix/2026-10-07-landing-warms-the-projection-checkpoint.md)：
   侧边栏的标题 / 空白 / 最后活动时间都只认宿主那份记录，而那份记录只在**活着的**会话上被写；导入、同步
-  拉取、迁移应用之后借宿主自己的两个服务冷读一遍补上（`src/shared/host/checkpoint-warm.ts`）。
+  拉取、迁移应用之后，以及恢复删除备份之后（宿主删会话时会清掉它），借宿主自己的两个服务冷读一遍补上
+  （`src/shared/host/checkpoint-warm.ts`）。
 - [重新生成名称：临时把会话挂回宿主](../.agents/notes/implemented/feature/2026-10-12-retitle-attaches-the-session-to-ask-the-title-service.md)：
   名称服务的显式重算入口只认**活会话**，而这里要处理的是整库里早已不在内存里的那些——端口把一条会话
   临时读出来、挂上、重算、自己开写句柄把新事件写下去、再摘掉（`src/shared/host/ports.ts` 的 `titleRefreshPort()`
@@ -306,8 +307,10 @@
 
 ## 删除与归档
 
-- [删除先备份，且不碰注册表](../.agents/notes/implemented/architecture/2026-09-28-delete-backs-up-and-spares-the-registry.md)：
-  整目录进备份、`registry untouched`；归档走的是相反的一条路——只能走宿主能力。
+- [删除会话交给宿主，插件负责备份和恢复](../.agents/notes/implemented/architecture/2027-01-01-deletion-goes-through-the-host.md)：
+  备份放在宿主停下会话之后、真正删除之前；删除带上子智能体与侧边对话；恢复只补这几条会话缺的归属、归档与
+  置顶。早先自己删目录的做法与「先备份整个目录」的理由见
+  [删除先备份，且不碰注册表](../.agents/notes/implemented/architecture/2026-09-28-delete-backs-up-and-spares-the-registry.md)。
 - [备份根落在插件自己的目录下](../.agents/notes/implemented/architecture/2026-10-06-backup-root-lives-under-the-plugin-directory.md)：
   默认根是 `<DSH_HOME>/dsh-session-manager/backups`，`~/.dsh` 根下不再多一层平铺的插件名；插件启动时
   把旧默认根整体搬过去（`src/shared/plugin-paths.ts` 的 `adoptLegacyBackupRoot()`），老备份照旧列得出、滚得回。

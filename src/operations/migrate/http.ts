@@ -121,7 +121,12 @@ export function migrationHandlers(ctx: WebContext): Record<string, Handler> {
     // 回滚 = 逐条会话把目录搬回去 + 逐文件字节还原，整库回滚同样是几十秒的活（同迁移），所以它也报进度。
     await streamResult(res, async (report) => {
       const outcome = await rollbackMigration(
-        { backupRoot: paths.backupRoot },
+        {
+          backupRoot: paths.backupRoot,
+          hostRegistry: ctx.hostRegistry,
+          hostCheckpoints: ctx.hostCheckpoints,
+          ...(ctx.deps.registryOps === undefined ? {} : { registryOps: ctx.deps.registryOps }),
+        },
         { backupDir: String(backupDir), dryRun, onProgress: report },
       )
       if (!dryRun) panelEmit({ type: 'stale', what: 'state' })

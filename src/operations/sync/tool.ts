@@ -10,6 +10,7 @@ import {
   hostCheckpointPort,
   hostRegistryPort,
   liveSessionIds,
+  sessionDeletionPort,
 } from '../../shared/host/ports.ts'
 import { describePlannedEffect, effectOf } from '../../shared/host/take-effect.ts'
 import { createProjectionReader } from '../../shared/library/projection-cache.ts'
@@ -246,8 +247,10 @@ export function syncTool(context: SyncToolContext): ToolDefinition {
             // 空白与最后活动时间读宿主投影缓存（与界面那条路同一个来源，见 visibility.ts）。
             sessionMeta: createSessionMetaResolver({ cacheDir: projectionCacheDir(paths.registryPath) }),
             projection: createProjectionReader(projectionCacheDir(paths.registryPath)),
-            // 覆盖本机那份之前要问一句"这条还在跑吗"（与删除同一条理由：宿主手里有它的写句柄）。
+            // 覆盖本机那份之前要问一句"这条还在跑吗"（宿主手里有它的写句柄）。
             liveSessionIds: () => liveSessionIds(ctx),
+            // 「别处删过，这里跟着删」走官方删除接口（见 remove/host-delete.ts）。
+            sessionDeletion: () => sessionDeletionPort(ctx),
             // 拉取会把会话重挂到目标工作区（写注册表），所以整批应用之后同样要把宿主重新接管一遍。
             hostRegistry: () => hostRegistryPort(ctx),
             // 同一处统一处理：拉取来的会话在本机没有投影检查点，请宿主把列表元数据折出来（见 checkpoint-warm.ts）。

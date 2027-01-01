@@ -165,7 +165,8 @@ export function BackupPanel({
       (report) => rollbackBackup(dir, false, report),
       (done) => {
         if (!done.ok) return <p className="dsm-error">{t('run.error', { reason: done.error ?? '' })}</p>
-        const response = done.result as { sessions: number; restoredFiles: number; problems?: string[] }
+        const response = done.result as RollbackResponse
+        const warm = response.warm
         return (
           <div className="dsm-planBody">
             <div className="dsm-ok">
@@ -174,6 +175,13 @@ export function BackupPanel({
                 files: response.restoredFiles,
               })}
             </div>
+            {/* 删除时页面已经把这几行拿掉了，宿主没有「它又回来了」的通知，只能刷新页面。 */}
+            {backup.kind === 'delete' && <p className="dsm-hint">{t('backup.restore.reload')}</p>}
+            {warm !== undefined && (warm.unavailable || warm.failed > 0) && (
+              <p className="dsm-hint">
+                {warm.unavailable ? t('migrate.warm.unavailable') : t('migrate.warm.failed', { count: warm.failed })}
+              </p>
+            )}
             <ProblemsBlock t={t} problems={response.problems ?? []} />
           </div>
         )

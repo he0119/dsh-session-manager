@@ -9,6 +9,7 @@ import { join } from 'node:path'
 
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 
+import { describeWarm } from '../../shared/host/checkpoint-warm.ts'
 import { describeEffect, describePlannedEffect, effectOf } from '../../shared/host/take-effect.ts'
 import { readLogHeader } from '../../shared/library/discovery.ts'
 import type { ResolvedPaths } from '../../shared/plugin-paths.ts'
@@ -298,7 +299,8 @@ export function migrationTools(context: MigrationToolContext): {
       async execute(args) {
         // 回滚不走宿主那套动作：它要的是"备份里那条记录原样回来"（含被迁移删掉的工作区），
         // 而宿主的新建工作区只会分配新 id —— 宁可整份写回 + 如实报"需要重启"。
-        const r = await rollbackMigration({ backupRoot: paths.backupRoot }, { backupDir: args.backupDir })
+        // 删除留下的备份例外：只补这几条会话的归属、归档与置顶，由宿主当场改。
+        const r = await rollbackMigration(deps, { backupDir: args.backupDir })
         return {
           restoredFiles: r.restoredFiles,
           restoredArtifacts: r.restoredArtifacts,
@@ -307,8 +309,11 @@ export function migrationTools(context: MigrationToolContext): {
           takesEffect: effectOf(r.effect, mode()),
           summary:
             `已回滚 ${r.sessions} 个会话、还原 ${r.restoredFiles} 个文件` +
-            `${r.restoredArtifacts > 0 ? `、搬回 ${r.restoredArtifacts} 项产物` : ''}并恢复注册表。` +
-            (r.effect === undefined ? '' : `\n${describeEffect(r.effect)}`),
+            `${r.restoredArtifacts > 0 ? `、搬回 ${r.restoredArtifacts} 项产物` : ''}` +
+            `${r.registryRestored ? '并恢复注册表' : ''}。` +
+            (r.effect === undefined ? '' : `\n${describeEffect(r.effect)}`) +
+            (r.problems === undefined ? '' : `\n没做到：\n- ${r.problems.join('\n- ')}`) +
+            (describeWarm(r.warm) === undefined ? '' : `\n${describeWarm(r.warm)}`),
         }
       },
     }),

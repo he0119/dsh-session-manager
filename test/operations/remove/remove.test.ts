@@ -1,17 +1,17 @@
-// 删除会话：预览 → 备份 → 真删 → 复核 → 从备份恢复。
+// 删除会话：预览 → 逐族备份 → 官方接口删除 → 复核 → 从备份恢复。
 //
-// 这是本插件唯一一处**真删用户数据**的路径（宿主没有删会话的能力，见 src/operations/remove/remove.ts 的说明），所以
-// 这里把每一步都钉死：宿主内存里活着的拒删、不在库里的拒删、删除前必须先落下备份、删完目录真的没了、
-// 恢复之后字节（含 session.lock）一粒不差地回来、而**注册表从头到尾没被动过**。
+// 这条路真删用户数据，所以把每一步都钉死：没进备份的不许删、预览里没有的后代不许被带走、宿主没删成的要
+// 如实报出来、恢复之后字节一粒不差且归属、归档、置顶都回到原处。宿主用的是假宿主（见 fixtures/fake-host.ts）。
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 
 import { decompress } from 'fzstd'
 
-import { readManifest } from '../../../src/shared/journal.ts'
+import { createBackup, readManifest } from '../../../src/shared/journal.ts'
 import { rollbackMigration } from '../../../src/operations/migrate/migrate.ts'
+import { scanAllAsync } from '../../../src/shared/library/discovery.ts'
 import { sessionDir } from '../../../src/shared/paths.ts'
 import { readRegistry, writeRegistryAtomic } from '../../../src/shared/registry.ts'
 import { createTitleResolver } from '../../../src/shared/log/session-title.ts'
@@ -20,6 +20,7 @@ import { planRemoval, runRemoval, type RemoveDeps } from '../../../src/operation
 import type { DecodeAll, SessionHeader, WorkspaceRegistryState } from '../../../src/shared/types.ts'
 import { encodeRawFrame } from '../../../src/shared/log/zstd-frame.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
+import { fakeHost, SessionAlreadyOwnedError, type FakeHost, type FakeHostOptions } from '../../fixtures/fake-host.ts'
 import { workspaceTables } from '../../fixtures/registry.ts'
 
 const decodeAll: DecodeAll = (buf: Uint8Array): string => Buffer.from(decompress(buf)).toString('utf8')
@@ -63,7 +64,7 @@ function writeSession(
   sandbox: Sandbox,
   id: string,
   createdAt: number,
-  options: { title?: string; parentSession?: string; origin?: 'subagent'; cwd?: string } = {},
+  options: { title?: string; parentSession?: string; origin?: 'subagent' | 'side'; cwd?: string } = {},
 ): string {
   const cwd = options.cwd ?? sandbox.cwdA
   const header: SessionHeader = {
@@ -97,8 +98,18 @@ function writeSubagent(sandbox: Sandbox, id: string, parent: string, createdAt: 
   return writeSession(sandbox, id, createdAt, { ...options, parentSession: parent, origin: 'subagent' })
 }
 
+/** 从一条会话打开的侧边对话。 */
+function writeSide(sandbox: Sandbox, id: string, parent: string, createdAt: number): string {
+  return writeSession(sandbox, id, createdAt, { parentSession: parent, origin: 'side' })
+}
+
+function hostOf(sandbox: Sandbox, extra: Partial<FakeHostOptions> = {}): FakeHost {
+  return fakeHost({ sessionsRoot: sandbox.sessionsRoot, registryPath: sandbox.registryPath, decodeAll, ...extra })
+}
+
 function deps(sandbox: Sandbox, extra: Partial<RemoveDeps> = {}): RemoveDeps {
   return {
+    sessionDeletion: hostOf(sandbox).sessionDeletion,
     sessionsRoot: sandbox.sessionsRoot,
     registryPath: sandbox.registryPath,
     backupRoot: sandbox.backupRoot,
@@ -146,38 +157,122 @@ test('执行：先备份（整份会话目录）再删，复核通过；空掉�
   assert.equal(existsSync(join(backed.targetDir, 'session.lock')), true)
 })
 
-test('恢复：从备份把整个会话目录搬回原位（含 session.lock），注册表不动', async () => {
-  const sandbox = makeSandbox('remove-restore')
-  const dir = writeSession(sandbox, 'session-doomed', 1000)
-  const before = readFileSync(join(dir, 'session.v4.jsonl.zstd'))
-  const registryBefore = readFileSync(sandbox.registryPath, 'utf8')
+/** 恢复一份备份；宿主用假宿主。 */
+function restore(sandbox: Sandbox, backupDir: string, dryRun = false) {
+  const host = hostOf(sandbox)
+  return rollbackMigration(
+    { backupRoot: sandbox.backupRoot, hostRegistry: host.hostRegistry, registryOps: host.registryOps },
+    { backupDir, dryRun },
+  )
+}
 
-  const run = await runRemoval(deps(sandbox), { sessionIds: ['session-doomed'] }, { apply: true })
-  assert.equal(run.verified, true, run.problems.join('; '))
-  // 删完顺手把注册表改坏一点，用来证明"恢复不还原注册表"（删除本来就没碰过它）
+/** 改注册表：拿到现状，改完写回。 */
+function editRegistry(sandbox: Sandbox, change: (state: WorkspaceRegistryState) => void): void {
   const registry = readRegistry(sandbox.registryPath)
-  registry.tables.workspaces['ws-a']!.sessionIds = ['session-something-else']
+  change(registry)
   writeRegistryAtomic(sandbox.registryPath, registry)
-  const mutated = readFileSync(sandbox.registryPath, 'utf8')
+}
 
-  // 先看动作清单（dry-run 不写入磁盘）
-  const dry = await rollbackMigration({ backupRoot: sandbox.backupRoot }, { backupDir: run.backupDir!, dryRun: true })
-  assert.equal(dry.registryRestored, false)
-  assert.equal(dry.actions.some((action) => action.startsWith('registry untouched')), true)
+test('恢复：会话目录原样搬回，归属、归档、置顶回到原处，删除之后的其他改动留着', async () => {
+  const sandbox = makeSandbox('remove-restore')
+  const ids = ['session-before', 'session-doomed', 'session-after', 'session-archived']
+  const dirs = new Map(ids.map((id, index) => [id, writeSession(sandbox, id, 1000 + index)]))
+  const dir = dirs.get('session-doomed')!
+  const before = readFileSync(join(dir, 'session.v4.jsonl.zstd'))
+  editRegistry(sandbox, (state) => {
+    state.tables.workspaces['ws-a']!.sessionIds = [...ids]
+    state.global.archivedSessionIds = ['session-archived']
+    state.global.pinnedSessionIds = ['session-doomed', 'session-before']
+  })
+
+  const run = await runRemoval(deps(sandbox), { sessionIds: ['session-doomed', 'session-archived'] }, { apply: true })
+  assert.equal(run.verified, true, run.problems.join('; '))
+  const cleared = readRegistry(sandbox.registryPath)
+  assert.deepEqual(cleared.tables.workspaces['ws-a']!.sessionIds, ['session-before', 'session-after'])
+  // 删除之后用户又新建了一条：恢复不许把它抹掉。
+  editRegistry(sandbox, (state) => state.tables.workspaces['ws-a']!.sessionIds.unshift('session-later'))
+
+  const dry = await restore(sandbox, run.backupDir!, true)
   assert.equal(existsSync(dir), false, 'dry-run 不许写入磁盘')
+  assert.deepEqual(
+    dry.actions.filter((action) => !/^(move|restore) /.test(action)).map((action) => action.split(':')[0]),
+    ['reattach to workspace', 'reattach to workspace', 'archive again', 'pin again'],
+    dry.actions.join('\n'),
+  )
 
-  const outcome = await rollbackMigration({ backupRoot: sandbox.backupRoot }, { backupDir: run.backupDir! })
-  assert.equal(outcome.dryRun, false)
-  assert.equal(outcome.restoredFiles, 1)
-  assert.equal(outcome.registryRestored, false)
-  // 目录连同锁文件一起回来了，字节与原样一致
-  assert.equal(existsSync(dir), true)
+  const outcome = await restore(sandbox, run.backupDir!)
+  assert.equal(outcome.registryRestored, false, '注册表不整份写回')
+  assert.equal(outcome.problems, undefined)
   assert.equal(readFileSync(join(dir, 'session.v4.jsonl.zstd')).equals(before), true)
   assert.equal(existsSync(join(dir, 'session.lock')), true)
-  assert.equal(statSync(dir).isDirectory(), true)
-  // 注册表保持"删除之后被改坏的那份"，没有被备份里的快照覆盖
-  assert.equal(readFileSync(sandbox.registryPath, 'utf8'), mutated)
-  assert.notEqual(readFileSync(sandbox.registryPath, 'utf8'), registryBefore)
+  const restored = readRegistry(sandbox.registryPath)
+  assert.deepEqual(restored.tables.workspaces['ws-a']!.sessionIds, ['session-later', ...ids])
+  assert.deepEqual(restored.global.archivedSessionIds, ['session-archived'])
+  assert.deepEqual(restored.global.pinnedSessionIds, ['session-doomed', 'session-before'])
+})
+
+test('恢复：原来的工作区已经删掉时，按目录重新建一个再挂回去', async () => {
+  const sandbox = makeSandbox('remove-restore-workspace-gone')
+  writeSession(sandbox, 'session-doomed', 1000)
+  const run = await runRemoval(deps(sandbox), { sessionIds: ['session-doomed'] }, { apply: true })
+  editRegistry(sandbox, (state) => {
+    delete state.tables.workspaces['ws-a']
+    state.global.workspaceIds = []
+  })
+
+  const outcome = await restore(sandbox, run.backupDir!)
+  assert.equal(outcome.problems, undefined)
+  const { workspaces } = readRegistry(sandbox.registryPath).tables
+  assert.deepEqual(Object.values(workspaces).map((item) => [item.title, item.sessionIds]), [['a', ['session-doomed']]])
+})
+
+test('恢复旧版留下的删除备份：当时没清注册表，归属还在，就什么都不补', async () => {
+  const sandbox = makeSandbox('remove-restore-old-backup')
+  const dir = writeSession(sandbox, 'session-doomed', 1000)
+  const backup = await createBackup({
+    backupRoot: sandbox.backupRoot,
+    sessionsRoot: sandbox.sessionsRoot,
+    registryPath: sandbox.registryPath,
+    sessions: [{ id: 'session-doomed', sourceDir: dir, files: (await scanAllAsync(sandbox.sessionsRoot, decodeAll))[0]!.files }],
+    kind: 'delete',
+  })
+  rmSync(dir, { recursive: true })
+  const registryBefore = readFileSync(sandbox.registryPath, 'utf8')
+
+  const outcome = await restore(sandbox, backup.dir)
+  assert.equal(existsSync(dir), true)
+  assert.equal(outcome.problems, undefined)
+  assert.equal(readFileSync(sandbox.registryPath, 'utf8'), registryBefore)
+})
+
+test('恢复：官方删除清掉了侧边栏标题的缓存，所以逐条请宿主补上，补不上的报出来', async () => {
+  const sandbox = makeSandbox('remove-restore-warm')
+  writeSession(sandbox, 'session-doomed', 1000)
+  writeSubagent(sandbox, 'session-child', 'session-doomed', 2000)
+  const run = await runRemoval(deps(sandbox), { sessionIds: ['session-doomed'] }, { apply: true })
+  const warmed: string[] = []
+  const host = hostOf(sandbox)
+  const port = {
+    warm: async (id: string) => {
+      if (id === 'session-child') throw new Error('日志读不出来')
+      warmed.push(id)
+    },
+  }
+  const ports = { backupRoot: sandbox.backupRoot, hostRegistry: host.hostRegistry, registryOps: host.registryOps, hostCheckpoints: () => port }
+  const dry = await rollbackMigration(ports, { backupDir: run.backupDir!, dryRun: true })
+  assert.equal(dry.warm, undefined, '预览不写任何东西')
+  const outcome = await rollbackMigration(ports, { backupDir: run.backupDir! })
+  assert.deepEqual(warmed, ['session-doomed'])
+  assert.deepEqual([outcome.warm?.warmed, outcome.warm?.failed], [1, 1])
+})
+
+test('恢复：宿主没有工作区服务时会话照样回来，归属没补上要说出来', async () => {
+  const sandbox = makeSandbox('remove-restore-no-host')
+  const dir = writeSession(sandbox, 'session-doomed', 1000)
+  const run = await runRemoval(deps(sandbox), { sessionIds: ['session-doomed'] }, { apply: true })
+  const outcome = await rollbackMigration({ backupRoot: sandbox.backupRoot }, { backupDir: run.backupDir! })
+  assert.equal(existsSync(dir), true)
+  assert.match(outcome.problems!.join('\n'), /会话内容已恢复，但这个宿主没有工作区服务/)
 })
 
 test('预览：标题优先取扫描那一趟读到的投影记录，一条会话只问一次', async () => {
@@ -195,20 +290,100 @@ test('预览：标题优先取扫描那一趟读到的投影记录，一条会�
   assert.deepEqual(reads, ['session-doomed'], '一条会话只问一次记录')
 })
 
-test('宿主内存里活着的会话拒删：进 problems，不进待删条目（预览与执行都拦住）', async () => {
+test('还开着的会话照样能删，预览里标出来（界面据此提醒会先停掉它）', async () => {
   const sandbox = makeSandbox('remove-live')
-  writeSession(sandbox, 'session-doomed', 1000)
+  const dir = writeSession(sandbox, 'session-doomed', 1000)
   const withLive = deps(sandbox, { liveSessionIds: () => new Set(['session-doomed']) })
 
   const plan = await planRemoval(withLive, { sessionIds: ['session-doomed'] })
-  assert.equal(plan.ok, false)
-  assert.deepEqual(plan.entries, [])
-  assert.match(plan.problems.join('\n'), /session-doomed 还开着（宿主把它留在内存里）/)
-  // 拒绝的那句话必须给出出路：Web 端没有单条关闭的动作，"先关掉它"是做不到的。
-  assert.match(plan.problems.join('\n'), /重启 DSH 之后再删/)
+  assert.equal(plan.ok, true, plan.problems.join('; '))
+  assert.deepEqual(plan.entries.map((entry) => entry.live), [true])
   const run = await runRemoval(withLive, { sessionIds: ['session-doomed'] }, { apply: true })
+  assert.equal(run.verified, true, run.problems.join('; '))
+  assert.equal(existsSync(dir), false)
+})
+
+test('宿主不支持删除：预览就说明，执行什么都不动', async () => {
+  const sandbox = makeSandbox('remove-unavailable')
+  const dir = writeSession(sandbox, 'session-doomed', 1000)
+  const run = await runRemoval(
+    deps(sandbox, { sessionDeletion: () => undefined }),
+    { sessionIds: ['session-doomed'] },
+    { apply: true },
+  )
   assert.equal(run.applied, false)
-  assert.equal(existsSync(sessionDir(sandbox.sessionsRoot, sandbox.cwdA, 'session-doomed')), true)
+  assert.match(run.plan.problems.join('\n'), /这个宿主删不了会话/)
+  assert.equal(existsSync(dir), true)
+})
+
+test('备份没做成：一条都不删，也不留下空备份', async () => {
+  const sandbox = makeSandbox('remove-backup-fails')
+  const dir = writeSession(sandbox, 'session-doomed', 1000)
+  // 备份根被一个普通文件占着，建不了目录。
+  writeFileSync(sandbox.backupRoot, '')
+  const run = await runRemoval(deps(sandbox), { sessionIds: ['session-doomed'] }, { apply: true })
+  assert.equal(run.applied, false)
+  assert.equal(run.backupDir, undefined)
+  assert.match(run.problems.join('\n'), /session-doomed 没有删除：删除前的备份没做成/)
+  assert.equal(existsSync(dir), true, '没进备份的会话不许删')
+})
+
+test('预览之后又多出后代：这一族不删，否则它会在没有备份的情况下被带走', async () => {
+  const sandbox = makeSandbox('remove-extra-descendant')
+  const dir = writeSession(sandbox, 'session-doomed', 1000)
+  let sideDir = ''
+  const host = hostOf(sandbox, {
+    beforeCheck: () => {
+      sideDir = writeSide(sandbox, 'session-side', 'session-doomed', 2000)
+    },
+  })
+  const run = await runRemoval(deps(sandbox, { sessionDeletion: host.sessionDeletion }), { sessionIds: ['session-doomed'] }, { apply: true })
+  assert.equal(run.applied, false)
+  assert.match(run.problems.join('\n'), /预览之后又多出 1 条/)
+  assert.equal(existsSync(dir), true)
+  assert.equal(existsSync(sideDir), true)
+  assert.equal(existsSync(sandbox.backupRoot), false, '什么都没删，不留备份')
+})
+
+test('几族里有一族没删成：其余照删，没删成的留在库里、不进备份、原因说清楚', async () => {
+  const sandbox = makeSandbox('remove-partial')
+  const first = writeSession(sandbox, 'session-one', 1000)
+  const second = writeSession(sandbox, 'session-two', 2000)
+  const host = hostOf(sandbox, {
+    failOn: (id) => (id === 'session-two' ? new SessionAlreadyOwnedError('locked') : undefined),
+  })
+  const remote: string[][] = []
+  const run = await runRemoval(
+    deps(sandbox, {
+      sessionDeletion: host.sessionDeletion,
+      remoteRemove: async (ids) => {
+        remote.push([...ids])
+        return { removed: 0, bytes: 0, others: [], problems: [] }
+      },
+    }),
+    { sessionIds: ['session-one', 'session-two'], alsoRemote: true },
+    { apply: true },
+  )
+  assert.equal(run.applied, true)
+  assert.equal(run.verified, true, '删掉的那条确实删干净了')
+  assert.deepEqual(run.deletedIds, ['session-one'])
+  assert.deepEqual(remote, [['session-one']], '没删成的那条，远端也不许动')
+  assert.match(run.problems.join('\n'), /session-two 没有全部删除：会话正被占用/)
+  assert.deepEqual([existsSync(first), existsSync(second)], [false, true])
+  assert.deepEqual(readManifest(run.backupDir!).manifest.sessions.map((session) => session.id), ['session-one'])
+  assert.equal(readdirSync(join(run.backupDir!, 'sessions'), { recursive: true }).some((name) => String(name).includes('session-two')), false)
+})
+
+test('一族删到一半失败：以磁盘为准，只把真的没了的算作删掉', async () => {
+  const sandbox = makeSandbox('remove-half-family')
+  writeSession(sandbox, 'session-parent', 1000)
+  const childDir = writeSubagent(sandbox, 'session-child', 'session-parent', 2000)
+  const host = hostOf(sandbox, { failOn: (id) => (id === 'session-child' ? new Error('磁盘只读') : undefined) })
+  const run = await runRemoval(deps(sandbox, { sessionDeletion: host.sessionDeletion }), { sessionIds: ['session-parent'] }, { apply: true })
+  assert.deepEqual(run.deletedIds, ['session-parent'])
+  assert.equal(existsSync(childDir), true)
+  assert.match(run.problems.join('\n'), /session-parent 没有全部删除：磁盘只读/)
+  assert.deepEqual(readManifest(run.backupDir!).manifest.sessions.map((session) => session.id), ['session-parent'])
 })
 
 test('不在库里的 id 与空选择各自给出可读的拒绝，别的会话不受影响', async () => {
@@ -366,23 +541,25 @@ test('坏数据里的环（A 的父是 B、B 的父是 A）不会让展开转不
   assert.equal(plan.cascaded, 1)
 })
 
-test('活着的后代挡住整族：计划不 ok、执行一条都不删，问题里说明它是跟着谁来的', async () => {
-  const sandbox = makeSandbox('remove-family-live')
-  const parentDir = writeSession(sandbox, 'session-parent', 1000, { title: '父会话' })
-  const childDir = writeSubagent(sandbox, 'session-child', 'session-parent', 2000)
-  const withLive = deps(sandbox, { liveSessionIds: () => new Set(['session-child']) })
-
-  const plan = await planRemoval(withLive, { sessionIds: ['session-parent'] })
-  assert.equal(plan.ok, false)
-  // 活着的后代不进条目（界面不该把它列成待删项），但它的存在挡住整个计划
-  assert.deepEqual(plan.entries.map((entry) => entry.id), ['session-parent'])
-  assert.match(plan.problems.join('\n'), /session-child 还开着（宿主把它留在内存里）/)
-  assert.match(plan.problems.join('\n'), /子智能体，跟着 父会话 一起删/)
-
-  const run = await runRemoval(withLive, { sessionIds: ['session-parent'] }, { apply: true })
-  assert.equal(run.applied, false)
-  assert.equal(existsSync(parentDir), true)
-  assert.equal(existsSync(childDir), true)
+test('级联：侧边对话（含子智能体开的）一起进计划和备份，分叉不跟着走；整族只交给宿主一次', async () => {
+  const sandbox = makeSandbox('remove-side')
+  writeSession(sandbox, 'session-parent', 1000, { title: '父会话' })
+  writeSubagent(sandbox, 'session-child', 'session-parent', 2000)
+  writeSide(sandbox, 'session-side', 'session-parent', 3000)
+  writeSide(sandbox, 'session-child-side', 'session-child', 4000)
+  const forkDir = writeSession(sandbox, 'session-fork', 5000, { parentSession: 'session-parent' })
+  const host = hostOf(sandbox)
+  // 父与子同时点名：宿主不许单独删子智能体，所以只能交父会话一次。
+  const request = { sessionIds: ['session-child', 'session-parent'] }
+  const run = await runRemoval(deps(sandbox, { sessionDeletion: host.sessionDeletion }), request, { apply: true })
+  assert.equal(run.verified, true, run.problems.join('; '))
+  assert.deepEqual(run.problems, [])
+  assert.deepEqual(host.deleteCalls, ['session-parent'])
+  const family = ['session-child', 'session-child-side', 'session-parent', 'session-side']
+  assert.deepEqual([...run.deletedIds].sort(), family)
+  assert.equal(run.plan.entries.find((entry) => entry.id === 'session-side')!.origin, 'side')
+  assert.deepEqual(readManifest(run.backupDir!).manifest.sessions.map((session) => session.id).sort(), family)
+  assert.equal(existsSync(forkDir), true, '分叉是独立会话')
 })
 
 test('删除勾了「同时删除远端」：把那几条交给远端那一步，结论写进结果与那句提示', async () => {

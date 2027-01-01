@@ -47,7 +47,8 @@ export interface BackupArtifactEntry {
  * 于是回滚的第一步（"把目标搬回源"）恰好就是"把备份里的整个会话目录搬回去"，它同时**顺手清掉**
  * 顶进来的那一份；而字节还原那一步要因此容忍"备份里的文件已经不在了"（它刚被搬走）。`replace`
  * 与 `delete` 的唯一不同在注册表那一步：覆盖走的是导入那条编排，它会把会话重挂到目标工作区，
- * 所以回滚要把注册表快照一起还原（`delete` 从头到尾没碰过注册表，还原它反而会抹掉之后的改动）。
+ * 所以回滚要把注册表快照一起还原；`delete` 不整份还原（会抹掉删除之后的其它改动），只由编排层照快照把
+ * 这几条会话的归属、归档与置顶逐条补回去（见 host/restore-placement.ts）。
  * 老备份没有这个字段，按 `migrate` 处理。
  */
 export type BackupKind = 'migrate' | 'delete' | 'replace'
@@ -177,6 +178,108 @@ export async function createBackup(options: CreateBackupOptions): Promise<{
   const manifestPath = join(dir, MANIFEST)
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
   return { dir, manifestPath, manifest }
+}
+
+/** 删除备份里要收的一条会话。 */
+export interface DeletionBackupItem {
+  id: string
+  dir: string
+  title?: string
+}
+
+/**
+ * 边删边写的删除备份。
+ *
+ * 官方删除一次只删一族：每族都要等宿主停下会话、拿到写锁之后才能备份（更早备份会漏掉停下之前写进去的
+ * 内容），所以一次删几族时，备份是一族一族加进来的。清单每加一族就写一次，中途断电时已经进备份的都能恢复。
+ */
+export interface DeletionBackup {
+  readonly dir: string
+  /** 已经进备份的会话（清单的现状）。 */
+  entries(): readonly BackupSessionEntry[]
+  /** 收进一族；中途失败就撤掉这一族已经复制的部分，再抛错。 */
+  add(items: readonly DeletionBackupItem[], onEach?: (item: DeletionBackupItem) => void): Promise<void>
+  /** 从备份里去掉其实没删成的会话；一条都不剩时连备份目录一起删掉。 */
+  discard(ids: readonly string[]): Promise<void>
+}
+
+/**
+ * 准备一份删除备份。第一次 `add()` 才建目录，所以什么都没删成时不会留下空备份。
+ *
+ * 里面的注册表快照是恢复归属、归档与置顶的依据：官方删除会把这三样一起清掉。
+ */
+export function openDeletionBackup(
+  options: Pick<CreateBackupOptions, 'backupRoot' | 'sessionsRoot' | 'registryPath' | 'now'>,
+): DeletionBackup {
+  const { backupRoot, sessionsRoot, registryPath, now = new Date() } = options
+  const dir = join(backupRoot, stampName(now))
+  const registryBackup = join(dir, 'registry.json')
+  let entries: BackupSessionEntry[] = []
+  let opened = false
+
+  const save = async (): Promise<void> => {
+    const manifest: BackupManifest = {
+      version: 1,
+      createdAt: now.toISOString(),
+      sessionsRoot,
+      registryPath,
+      registryBackup,
+      kind: 'delete',
+      sessions: entries,
+      artifacts: [],
+    }
+    const path = join(dir, MANIFEST)
+    await writeFile(`${path}.tmp`, JSON.stringify(manifest, null, 2) + '\n')
+    await rename(`${path}.tmp`, path)
+  }
+
+  /** 一条都没有的备份没有用处，留着只会在「恢复」里多出一行空的。 */
+  const settle = async (): Promise<void> => {
+    if (entries.length > 0) return save()
+    await rm(dir, { recursive: true, force: true })
+    opened = false
+  }
+
+  return {
+    dir,
+    entries: () => entries,
+    add: async (items, onEach) => {
+      const before = entries
+      const copied: string[] = []
+      try {
+        if (!opened) {
+          opened = true
+          await mkdir(join(dir, 'sessions'), { recursive: true })
+          await cp(registryPath, registryBackup)
+        }
+        const added: BackupSessionEntry[] = []
+        for (const item of items) {
+          onEach?.(item)
+          const files = readdirSync(item.dir).filter((name) => parseSessionLogName(name) !== undefined)
+          if (files.length === 0) throw new Error(`${item.id} 的目录里没有会话日志：${item.dir}`)
+          const dest = join(dir, 'sessions', basename(dirname(item.dir)), basename(item.dir))
+          copied.push(dest)
+          await mkdir(dirname(dest), { recursive: true })
+          await cp(item.dir, dest, { recursive: true })
+          added.push({ id: item.id, dirName: basename(item.dir), sourceDir: item.dir, targetDir: dest, files })
+        }
+        entries = [...entries, ...added]
+        await save()
+      } catch (error) {
+        entries = before
+        for (const dest of copied) await rm(dest, { recursive: true, force: true })
+        await settle()
+        throw error
+      }
+    },
+    discard: async (ids) => {
+      const drop = entries.filter((entry) => ids.includes(entry.id))
+      if (drop.length === 0) return
+      entries = entries.filter((entry) => !ids.includes(entry.id))
+      await settle()
+      for (const entry of drop) await rm(entry.targetDir, { recursive: true, force: true })
+    },
+  }
 }
 
 /** 单段路径名：不含分隔符，也不是 `.` / `..`。 */
@@ -339,8 +442,8 @@ function convertedRegistryBackup(manifest: BackupManifest): WorkspaceRegistrySta
  *
  * 「删除」与「覆盖」备份（`kind !== 'migrate'`）复用同一条路，语义是"把备份里那一份搬回原位"：第 1 步
  * 就是整个会话目录的还原（见 `BackupKind`），它顺手把顶进来的那一份清掉；第 2 步因此可能发现备份里那份
- * 已经不在了（刚被第 1 步搬走）。注册表那一步两者不同：删除从头到尾没碰过它，覆盖碰过（导入会把会话
- * 重挂到目标工作区），所以只有删除跳过。
+ * 已经不在了（刚被第 1 步搬走）。注册表那一步两者不同：覆盖整份还原；删除跳过，由编排层只补这几条会话
+ * 缺的归属、归档与置顶（见 host/restore-placement.ts）。
  */
 export async function rollback(
   manifest: BackupManifest,
@@ -431,12 +534,10 @@ export async function rollback(
 
   // 4) 注册表
   //
-  // 「删除」备份恢复**不还原注册表**：删除从头到尾没碰过它（会话的登记、归档、置顶都原地留着），
-  // 而备份里的那份快照是删除那一刻的——照搬回去会把"删除之后用户做的其它变更"一起抹掉。
+  // 「删除」备份**不整份还原注册表**：那份快照是删除那一刻的，照搬回去会把"删除之后用户做的其它变更"
+  // 一起抹掉。这几条会话自己的归属、归档与置顶由编排层逐条补（见 host/restore-placement.ts）。
   let registryRestored = false
-  if (manifest.kind === 'delete') {
-    actions.push(`registry untouched: delete backup (${manifest.registryPath})`)
-  } else if (manifest.registryBackup && existsSync(manifest.registryBackup)) {
+  if (manifest.kind !== 'delete' && manifest.registryBackup && existsSync(manifest.registryBackup)) {
     actions.push(`restore registry${converted === undefined ? '' : ' (converted to version 3)'}: ${manifest.registryPath}`)
     options.onProgress?.({ phase: 'registry', total: 0, done: 0 })
     if (!dryRun) {

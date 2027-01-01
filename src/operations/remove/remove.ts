@@ -1,33 +1,27 @@
 // src/operations/remove/remove.ts — 删除会话的宿主侧编排：预览 / 执行 / （恢复走 journal 的回滚）。
 //
-// 为什么"删除"要先备份：宿主**没有**删除会话的能力（`dsh-session-persistence` 的 seam 里没有删除
-// 接口，见 docs/internals.md），所以这件事只能由本插件动文件系统。一旦自己动手，"删错了"就没有
-// 第二道防线了——所以这里把删除做成"先按迁移那套备份，再删"，恢复因此复用「恢复」那条路
-// （`journal.rollback()`，见那边的 `BackupKind`），而不需要再造一套回收站。
+// 删除本身交给宿主的官方接口（见 host-delete.ts）：它会先停下会话再删，并清掉工作区归属、归档、置顶、
+// 定时任务这些关联数据。官方删除没有备份，所以这里仍然「先备份，再删」，恢复走「恢复」那条路
+// （`journal.rollback()` 搬回会话目录，`host/restore-placement.ts` 补回归属、归档与置顶）。
 //
-// **注册表一个字节都不动**（登记、归档、置顶都原地留着），这是刻意的：
-//   - 宿主自己就把"登记了但日志不在"当作正常状态（`Workspace.sessionIds` 的取值按 header 索引过滤，
-//     列会话时未知 id 直接跳过），所以删完不会留下任何"坏"状态；
-//   - 反过来，恢复备份时那条会话的登记、归档状态**自动**回到原样，不必再补写一次注册表，
-//     也就不会在恢复时把用户之后做的注册表改动覆盖掉。
+// 定时任务、机器人绑定这类由别的插件管的数据恢复不了，界面在确认之前就说清楚。
 //
 // 与迁移共用同一套预览/确认标准：`plan` 只读、`apply` 才写入磁盘，且计划里 `ok` 不为 true 就拒绝执行。
 //
-// **子智能体跟着父会话走**：点名一条会话，它的**全部后代**（沿 header 的 `parentSession` 找下去）一起删，
-// 因为子会话在外壳侧边栏里只挂在父会话的 `subagentCatalog` 下——父的日志一没了，子会话就再没有别的
-// 入口，留在盘上只会变成"本插件看得见、侧边栏看不见"的隐形残留。反向（只删子、留着父）不拦，只在
-// 预览里点明父会话下面会留一个点不开的条目：孤儿要收拾，而"这条子智能体我就是要删掉"也是正当需求。
+// **子智能体与侧边对话跟着父会话走**：点名一条会话，它的全部后代（沿 header 的 `parentSession` 找下去）
+// 一起删，与宿主的删除范围一致；分叉出来的会话是独立会话，不跟着走。单独点名子智能体会被拒绝，父会话
+// 已经不在库里的除外。
 import { existsSync, readdirSync, rmdirSync, statSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 import { scanAllAsync, type DiscoveredSession } from '../../shared/library/discovery.ts'
 import type { ProjectionCacheReader } from '../../shared/library/projection-cache.ts'
-import { familyOf, loneSubagents } from '../../shared/family.ts'
-import { createBackup } from '../../shared/journal.ts'
+import { deletionFamilyOf, deletionGroups, loneSubagents } from '../../shared/family.ts'
+import { readManifest } from '../../shared/journal.ts'
 import type { TitleQuery } from '../../shared/log/session-title.ts'
 import type { RemoteRemoval } from '../sync/sync.ts'
-import type { DecodeAll, ProgressReporter, SessionLogFile } from '../../shared/types.ts'
+import type { DecodeAll, ProgressReporter, SessionDeletionPort, SessionLogFile } from '../../shared/types.ts'
+import { DELETION_UNAVAILABLE, deleteOnHost } from './host-delete.ts'
 
 /** 删除用到的路径、解码器与探测口（与 `MigrateDeps` 同形，本模块同样不认识 tools.ts）。 */
 export interface RemoveDeps {
@@ -44,14 +38,12 @@ export interface RemoveDeps {
    * 的是进程里共用的一份，记录解析过一遍就不再解析）。
    */
   projection?: ProjectionCacheReader
+  /** 宿主的官方删除接口（见 `ports.ts` 的 `sessionDeletionPort()`）；缺席 = 这个宿主删不了会话。 */
+  sessionDeletion?: () => SessionDeletionPort | undefined
   /**
    * 宿主报告"内存里活着"的会话 id（可选，见 `src/index.ts` 的 `liveSessionIds`）。
    *
-   * 活着的会话**拒绝删除**：宿主手里有它的内存副本与写句柄，日志被搬走之后它还会继续写、
-   * 还会被列在会话列表里（`dsh-session-persistence-jsonl` 的写路径按会话目录定位）。这跟宿主
-   * 自己归档一条正在跑的会话会被拒绝是同一件事。
-   *
-   * 缺席 = 无法判断，按"都不活着"处理（删之前的预览会如实说明这件事）。
+   * 只用来在预览里提醒：宿主会先停下它们再删，正在进行的回复会中断。缺席 = 判断不了，预览不提。
    */
   liveSessionIds?: () => ReadonlySet<string>
   /** 注入时间，便于测试。 */
@@ -88,9 +80,9 @@ export interface RemoveEntry {
   dir: string
   files: SessionLogFile[]
   bytes: number
-  /** 宿主内存里活着（这些会被预览挡下）。 */
+  /** 还开着：删除时宿主会先停下它，正在进行的工作会中断。 */
   live: boolean
-  /** 日志 header 里的 `origin`（子智能体会话写 `subagent`；界面据此挂标签）。 */
+  /** 日志 header 里的 `origin`（子智能体写 `subagent`、侧边对话写 `side`）。 */
   origin?: string
   /**
    * 这条是**级联**带进来的：`via` 是用户点名、把它牵进来的那条祖先会话。
@@ -107,21 +99,25 @@ export interface RemovalPlan {
   entries: RemoveEntry[]
   files: number
   bytes: number
-  /** 级联带进来的条数（点名之外、跟着父会话一起删的子智能体后代）。 */
+  /** 级联带进来的条数（点名之外、跟着父会话一起删的子智能体与侧边对话）。 */
   cascaded: number
+  /** 一次次官方删除：每组第一条交给宿主，其余是会被它一起删掉的后代。 */
+  groups: string[][]
   /** 备份会落在哪（执行时是真实目录；预览时是按当前时间算出来的那一个）。 */
   backupRoot: string
 }
 
 /** 执行结果。 */
 export interface RemovalRun {
-  /** 是否真的删了（dry-run 或计划不 ok 都是 false）。 */
+  /** 是否真的删了至少一条（dry-run、计划不 ok、宿主一条都没删成都是 false）。 */
   applied: boolean
   plan: RemovalPlan
   /** 删除后独立复核发现的问题（空数组 = 通过）。 */
   problems: string[]
   verified: boolean
   backupDir?: string
+  /** 真的删掉的会话 id：有几族没删成时比计划里少。 */
+  deletedIds: string[]
   dirsRemoved: number
   /** 被顺手清掉的空项目目录。 */
   removedProjectDirs: string[]
@@ -146,7 +142,7 @@ function indexById(sessions: readonly DiscoveredSession[]): Map<string, Discover
 /**
  * 算出"删这些会话会发生什么"，不写任何字节。
  *
- * 请求里的每条会话都会先把**整族**（它自己 + 全部子智能体后代）展开进计划，见 `familyOf()`。
+ * 请求里的每条会话都会先把**整族**（它自己 + 子智能体与侧边对话后代）展开进计划，见 `deletionFamilyOf()`。
  *
  * @param deps 路径与探测口。
  * @param request 要删的会话 id。
@@ -161,6 +157,7 @@ export async function planRemoval(
   const problems: string[] = []
   const ids = [...new Set((request.sessionIds ?? []).map((id) => String(id)))]
   if (ids.length === 0) problems.push('缺少要删除的会话（sessionIds）')
+  if (deps.sessionDeletion?.() === undefined) problems.push(DELETION_UNAVAILABLE)
 
   const live = deps.liveSessionIds?.() ?? new Set<string>()
   let discovered: DiscoveredSession[] = []
@@ -194,7 +191,7 @@ export async function planRemoval(
   // 要拒的，最多点几条就几轮。
   const refused = new Map<string, string>()
   for (;;) {
-    const planned = new Set(familyOf(discovered, roots).map(({ session }) => session.id))
+    const planned = new Set(deletionFamilyOf(discovered, roots).map(({ session }) => session.id))
     const lone = loneSubagents(discovered, named).filter((item) => !refused.has(item.id) && !planned.has(item.parentId))
     if (lone.length === 0) break
     for (const item of lone) refused.set(item.id, item.parentId)
@@ -209,22 +206,13 @@ export async function planRemoval(
   }
 
   const entries: RemoveEntry[] = []
-  for (const { session, root } of familyOf(discovered, roots)) {
+  for (const { session, root } of deletionFamilyOf(discovered, roots)) {
     const id = session.id
     // 点名的那些不说"跟着谁"——那是用户自己的选择；只有级联带进来的才说明出处。
     const via = named.has(id)
       ? undefined
       : { id: root.id, ...(root.title === undefined ? {} : { title: root.title }) }
-    const owner = via === undefined ? '' : `（子智能体，跟着 ${via.title ?? via.id} 一起删）`
-    const isLive = live.has(id)
-    if (isLive) {
-      // 只报问题、不进条目：活着的会话不该出现在"要删的东西"里，否则界面会把它列成一个待删项。
-      // 后代的"活着"同样挡下整个计划——它是这次要删的整族的一部分，宿主还在往里写。
-      problems.push(
-        `${id} 还开着（宿主把它留在内存里）：重启 DSH 之后再删${owner}。`,
-      )
-      continue
-    }
+    const owner = via === undefined ? '' : `（跟着 ${via.title ?? via.id} 一起删）`
     if (!existsSync(session.dir)) {
       problems.push(`${id} 的目录已经不在了：${session.dir}${owner}`)
       continue
@@ -236,7 +224,7 @@ export async function planRemoval(
       dir: session.dir,
       files: session.files,
       bytes: session.files.reduce((sum, file) => sum + file.bytes, 0),
-      live: isLive,
+      live: live.has(id),
       ...(session.header.origin === undefined ? {} : { origin: session.header.origin }),
       ...(via === undefined ? {} : { via }),
     })
@@ -246,7 +234,8 @@ export async function planRemoval(
   const bytes = entries.reduce((sum, entry) => sum + entry.bytes, 0)
   const cascaded = entries.filter((entry) => entry.via !== undefined).length
   if (entries.length === 0 && problems.length === 0) problems.push('没有可删除的会话')
-  return { ok: problems.length === 0, problems, entries, files, bytes, cascaded, backupRoot: deps.backupRoot }
+  const groups = deletionGroups(discovered, roots).map((group) => group.map((session) => session.id))
+  return { ok: problems.length === 0, problems, entries, groups, files, bytes, cascaded, backupRoot: deps.backupRoot }
 }
 
 /**
@@ -258,8 +247,8 @@ export async function planRemoval(
  * @param deps 路径与探测口。
  * @param request 要删的会话 id。
  * @param options.apply 是否真的写入磁盘。
- * @param options.onProgress 全程进度：`scan`（重算一遍计划）、`backup`（先复制再删）、`remove`（逐条
- *   删目录）、`verify`（复核删掉了、备份里那份还在）。
+ * @param options.onProgress 全程进度：`scan`（重算一遍计划）、`backup` 与 `remove`（逐族先备份再删）、
+ *   `verify`（复核删掉了、备份里那份还在）。
  * @returns 执行结果；计划不 ok 时 `applied` 为 false 且原样带回 `problems`。
  */
 export async function runRemoval(
@@ -269,7 +258,7 @@ export async function runRemoval(
 ): Promise<RemovalRun> {
   const onProgress = options.onProgress
   const plan = await planRemoval(deps, request, { ...(onProgress === undefined ? {} : { onProgress }) })
-  const empty = { plan, problems: plan.problems, verified: false, dirsRemoved: 0, removedProjectDirs: [] }
+  const empty = { plan, problems: plan.problems, verified: false, deletedIds: [], dirsRemoved: 0, removedProjectDirs: [] }
   /*
    * 计划不 ok 时只带回计划本身：原因在 `plan.problems` 里逐条摆，界面那块清单原样列出来。
    * 这里不写字——"这次一条都没删"那句由界面按 `applied` 拼（见客户端 `deleteResult.ts`）。
@@ -277,33 +266,26 @@ export async function runRemoval(
   if (!plan.ok) return { applied: false, ...empty }
   if (!options.apply) return { applied: false, ...empty, problems: [] }
 
-  // 1) 备份（整份会话目录 + 注册表快照）。备份是唯一一份可以恢复的副本，删之前必须成功。
-  const backup = await createBackup({
-    backupRoot: deps.backupRoot,
-    sessionsRoot: deps.sessionsRoot,
-    registryPath: deps.registryPath,
-    // 删除没有"目标目录"：清单里每条会话的 targetDir 由 createBackup 填成备份内那份副本。
-    sessions: plan.entries.map((entry) => ({ id: entry.id, sourceDir: entry.dir, files: entry.files, ...(entry.title === undefined ? {} : { title: entry.title }) })),
-    kind: 'delete',
+  // 1) 逐族交给宿主删，每族先进备份（见 host-delete.ts）。
+  const byEntry = new Map(plan.entries.map((entry) => [entry.id, entry]))
+  const groups = plan.groups.map((group) =>
+    group.flatMap((id) => {
+      const entry = byEntry.get(id)
+      if (entry === undefined) return []
+      return [{ id, dir: entry.dir, ...(entry.title === undefined ? {} : { title: entry.title }) }]
+    }),
+  )
+  const removal = await deleteOnHost(deps, groups, {
     ...(deps.now === undefined ? {} : { now: deps.now }),
     ...(onProgress === undefined ? {} : { onProgress }),
   })
+  if (removal.deletedIds.length === 0) return { applied: false, ...empty, problems: removal.problems }
+  const deleted = new Set(removal.deletedIds)
+  const gone = plan.entries.filter((entry) => deleted.has(entry.id))
 
-  // 2) 删会话目录
-  for (const [index, entry] of plan.entries.entries()) {
-    onProgress?.({
-      phase: 'remove',
-      total: plan.entries.length,
-      done: index,
-      id: entry.id,
-      label: entry.title ?? entry.id,
-    })
-    await rm(entry.dir, { recursive: true, force: true })
-  }
-
-  // 3) 顺手清掉空掉的项目目录（迁移那条路也这么做）。只删**确认为空**的目录：同一项目目录下
+  // 2) 顺手清掉空掉的项目目录（迁移那条路也这么做）。只删**确认为空**的目录：同一项目目录下
   //    还有别的会话时它不为空，自然跳过。
-  const projectDirs = [...new Set(plan.entries.map((entry) => dirname(entry.dir)))]
+  const projectDirs = [...new Set(gone.map((entry) => dirname(entry.dir)))]
   const removedProjectDirs: string[] = []
   for (const projectDir of projectDirs) {
     if (!existsSync(projectDir)) continue
@@ -318,7 +300,7 @@ export async function runRemoval(
   }
 
   /*
-   * 4) 同时删远端（勾了、且宿主给了这条口子）：删掉自己那一格里的包，并留下一条删除记录。
+   * 3) 同时删远端（勾了、且宿主给了这条口子）：删掉自己那一格里的包，并留下一条删除记录。
    *
    * 远端那份**没有备份**——它只是这台机器推上去的副本，别的机器上可能还留着（它们下次同步会跟着删）。
    * 失败不拦本地删除（本机已经删了、也备份了），但问题清单里要写清后果：删除记录没留下时，
@@ -326,38 +308,41 @@ export async function runRemoval(
    */
   const remote =
     request.alsoRemote === true && deps.remoteRemove !== undefined
-      ? await deps.remoteRemove(plan.entries.map((entry) => entry.id))
+      ? await deps.remoteRemove(removal.deletedIds)
       : undefined
 
-  // 5) 独立复核：删掉的东西真的不在了、备份里那份真的在。
+  // 4) 独立复核：删掉的东西真的不在了、备份里那份真的在。
   const problems: string[] = []
-  for (const [index, entry] of plan.entries.entries()) {
+  const backedUp = removal.backupDir === undefined ? [] : readManifest(removal.backupDir).manifest.sessions
+  for (const [index, entry] of gone.entries()) {
     onProgress?.({
       phase: 'verify',
-      total: plan.entries.length,
+      total: gone.length,
       done: index,
       id: entry.id,
       label: entry.title ?? entry.id,
     })
     if (existsSync(entry.dir)) problems.push(`${entry.id}：目录还在 ${entry.dir}`)
-    const backed = backup.manifest.sessions.find((s) => s.id === entry.id)
+    const backed = backedUp.find((s) => s.id === entry.id)
     if (backed === undefined || !existsSync(backed.targetDir)) {
-      problems.push(`${entry.id}：备份里没有这一份（${backed?.targetDir ?? backup.dir}）`)
+      problems.push(`${entry.id}：备份里没有这一份（${backed?.targetDir ?? removal.backupDir ?? deps.backupRoot}）`)
     }
   }
   /*
    * 复核只看**本机删得干不干净**：远端那一步失败不该被念成"删除后的复核未通过"（那是另一件事，而且
-   * 本机这份确实删干净了）。它的原话照样进问题清单，界面上看得见。
+   * 本机这份确实删干净了）；有几族宿主没删成也一样，它们还好好地在库里。两者的原话都进问题清单。
    */
   const verified = problems.length === 0
+  problems.push(...removal.problems)
   if (remote !== undefined) problems.push(...remote.problems)
   return {
     applied: true,
     plan,
     problems,
     verified,
-    backupDir: backup.dir,
-    dirsRemoved: plan.entries.length,
+    ...(removal.backupDir === undefined ? {} : { backupDir: removal.backupDir }),
+    deletedIds: removal.deletedIds,
+    dirsRemoved: gone.length,
     removedProjectDirs,
     ...(remote === undefined ? {} : { remote }),
   }

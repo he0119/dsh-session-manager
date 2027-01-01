@@ -175,7 +175,8 @@ function syncWhy(entry: SyncRow, t: Translate): string {
       return t('sync.why.missingTarget', { to: entry.toCwd ?? '' })
     case 'keep-local':
     case 'keep-remote':
-      // 计划算出来的原话已经写清"以谁为准、另一份去哪"，直接拿它当悬浮提示，不另写一句。
+    case 'family-kept':
+      // 计划算出来的原话已经写清依据（以谁为准、为什么留着），直接拿它当悬浮提示，不另写一句。
       return entry.reason ?? String(entry.code)
     default:
       return String(entry.code)
@@ -205,6 +206,8 @@ function syncTag(entry: SyncRow, t: Translate): string {
       return entry.keepLoser === true ? t('sync.tag.keepBoth') : t('sync.tag.keepLocal')
     case 'keep-remote':
       return entry.keepLoser === true ? t('sync.tag.keepBoth') : t('sync.tag.keepRemote')
+    case 'family-kept':
+      return t('sync.tag.familyKept')
     default:
       return syncWhy(entry, t)
   }

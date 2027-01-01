@@ -62,7 +62,7 @@ function parseSessionHeader(value: unknown): SessionHeader | undefined {
   }
   if (typeof v['cwd'] === 'string') header.cwd = v['cwd']
   if (typeof v['parentSession'] === 'string') header.parentSession = v['parentSession']
-  if (v['origin'] === 'subagent') header.origin = 'subagent'
+  if (v['origin'] === 'subagent' || v['origin'] === 'side') header.origin = v['origin']
   if (typeof v['agentPreset'] === 'string') header.agentPreset = v['agentPreset']
   return header
 }
@@ -346,6 +346,12 @@ function readSessionDir(
 }
 
 /**
+ * 宿主删除会话时先把目录改名成 `<会话>~deleting-<随机串>` 再清理；清理没做完会留下这样的目录，宿主下次
+ * 列会话时接着清。里面的日志还读得出原来的会话 id，不跳过就会把已经删掉的会话又列出来。
+ */
+const DELETION_RESIDUE = '~deleting-'
+
+/**
  * 扫描一个项目目录下的全部会话。
  * @param projectDir 形如 `<root>/--C-Users-me-proj--` 的目录。
  * @param decodeAll 多帧感知解码器。
@@ -359,6 +365,7 @@ export function scanProjectDir(projectDir: string, decodeAll: DecodeAll, options
   for (const dirName of names) {
     options.onProgress?.(index, names.length)
     index += 1
+    if (dirName.includes(DELETION_RESIDUE)) continue
     const dir = join(projectDir, dirName)
     if (!statSync(dir).isDirectory()) continue
     try {
@@ -393,6 +400,7 @@ export async function scanProjectDirAsync(
   for (const dirName of names) {
     options.onProgress?.(index, names.length)
     index += 1
+    if (dirName.includes(DELETION_RESIDUE)) continue
     const dir = join(projectDir, dirName)
     if (!statSync(dir).isDirectory()) continue
     try {

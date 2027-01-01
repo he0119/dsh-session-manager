@@ -34,7 +34,7 @@ import type { AutoPushTimer, SyncOutcome } from './operations/sync/sync.ts'
 import type { SyncInfo, SyncRuntime } from './operations/sync/runtime.ts'
 import type { PickerKind, RegistryOps } from './shared/host/ports.ts'
 import type { ResolvedPaths } from './shared/plugin-paths.ts'
-import type { EffectMode, CheckpointWarmPort, DecodeAll, HostRegistryPort, ProgressReporter, TitleRefreshPort } from './shared/types.ts'
+import type { EffectMode, CheckpointWarmPort, DecodeAll, HostRegistryPort, ProgressReporter, SessionDeletionPort, TitleRefreshPort } from './shared/types.ts'
 import { lastRunView, type SyncRunRecord } from './operations/sync/sync-state.ts'
 import { createRemoteWriteGate, type RemoteWriteGate } from './operations/sync/remote-write.ts'
 import { readBody, sendEvent, sendEventStream, sendJson, streamResult } from './shared/http/respond.ts'
@@ -215,9 +215,12 @@ export interface ApiDeps {
   /**
    * 宿主内存里活着的会话 id（`ctx.sessions.list()`，见 src/index.ts）。
    *
-   * 删除会拒掉这些：宿主手里有内存副本与写句柄，日志被搬走后它还会继续写。缺席 = 判断不了。
+   * 迁移跳过这些（宿主手里有内存副本与写句柄，日志被搬走后它还会继续写）；删除只在预览里提醒会先停下
+   * 它们。缺席 = 判断不了。
    */
   liveSessionIds?: () => ReadonlySet<string>
+  /** 宿主的官方删除会话接口（见 ports.ts 的 `sessionDeletionPort()`）；缺席 = 这个宿主删不了会话。 */
+  sessionDeletion?: () => SessionDeletionPort | undefined
   /** 宿主的归档能力；缺席 = 这个宿主改不了归档（界面据此禁用那两个按钮）。 */
   registryOps?: () => RegistryOps | undefined
   /**
@@ -340,7 +343,7 @@ export function createApiHandlers(deps: ApiDeps): Record<string, (req: IncomingM
    * 解开的行，够用且不影响别的会话（换一条会话就把它顶掉）。
    */
   const logs = createLogTextCache()
-  // 宿主内存里活着的会话：删除会拒掉它们。接口缺席时按空集（判断不了）——预览的输出里没有
+  // 宿主内存里活着的会话：迁移跳过它们，删除会先停下它们。接口缺席时按空集（判断不了）——预览的输出里没有
   // 任何一处声称"这些一定没在跑"，界面上那句说明也是这么写的。
   const liveSessionIds = (): ReadonlySet<string> => deps.liveSessionIds?.() ?? new Set<string>()
   // 宿主注册表动作的探测：迁移 / 导入 / 同步拉取共用这一个；探测本身在宿主那一侧，

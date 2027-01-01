@@ -27,7 +27,7 @@ grouping — so the sidebar shows the right grouping the moment it finishes.
 
 ## Install
 
-Requires DSH `0.4.0-alpha.1` or newer.
+Requires DSH `0.4.1-alpha.2` or newer.
 
 ```sh
 npx @deepseek-ai/dsh@alpha plugin --profile web add @he0119/dsh-session-manager
@@ -96,14 +96,16 @@ Select sessions and use the actions below the list.
 - **Retitle**: recomputes titles from the whole conversation. Sessions you renamed by hand,
   subagent sessions, sessions with no user message yet and sessions with no model request at all are
   skipped; the result is reported as changed / unchanged / skipped / failed.
-- **Delete**: backs up the whole session directory, then deletes it. With sync configured, the
+- **Delete**: backs up the whole session directory, then has DSH delete it, and the sidebar follows
+  immediately. Its subagents and side conversations go with it, while forks stay. A session that is still
+  open is stopped first, which interrupts any reply in progress. With sync configured, the
   dialog's **Delete from the remote too** box is ticked by default: the bundle in this machine's
   remote slot goes away as well and a deletion record is left behind, so the next sync will not
   pull it back; copies on other machines are deleted when those machines next sync (the remote
   copy has no backup). Changed your mind? Click
   **Undo** on the result page (it opens **Restore** focused on the backup that was just
-  made), or go there yourself from the page header. A session the host still holds in memory needs a
-  DSH restart first.
+  made), or go there yourself from the page header. **Scheduled tasks and bot bindings cannot be
+  restored**; DSH may clean up a Git worktree the session created, but its branch is kept.
 
 ## Sync across machines
 
@@ -178,14 +180,15 @@ when the plugin loads.
 - The plugin backs up the original data before migrating, deleting or replacing a local session
   during sync. Open **Restore** in the page header to see the backups. **Roll back** on a migration
   backup can also restore the workspace registry. Use **Restore** on delete and sync replacement
-  backups and check the preview for the affected files and registry changes.
+  backups and check the preview for the affected files and registry changes. Restoring deleted
+  sessions also puts back their workspace, archived and pinned state. If they are missing from the
+  sidebar afterwards, reload the page.
 - Migration rewrites only the header frame of each log and keeps every other byte as is. Session ids
   never change, and the sidebar's title and blank checks are filled in right after the move.
 - **A session imported from another machine (especially another OS)** also gets the paths in its
   `working-directory/change` events moved onto the local root at landing time. Without that the host
   cannot read it and the chat page reports a failed history load. Sessions already on disk are fixed
   with the `repair_session_paths` tool (dry run by default, byte-level backup before it writes).
-- After a delete, the sidebar drops those rows once the host rescans the session library.
 - On a host without a UI (tools-only front end) the page does not appear; the tools still work.
 - The page's bottom right corner names the build: a release shows only the version, a local build
   adds a short commit.

@@ -54,11 +54,11 @@ export interface SessionSummary {
   archived?: boolean
   /** 宿主判它"一轮都没开始过"（见 `src/shared/visibility.ts`）。 */
   blank?: boolean
-  /** 日志 header 里的 `origin`（只有子智能体会话会写）。 */
+  /** 日志 header 里的 `origin`（子智能体写 `subagent`、侧边对话写 `side`，普通会话没有）。 */
   origin?: string
   /** 日志 header 里的 `parentSession`：这条子智能体挂在哪条会话下面（列表据此缩进一级）。 */
   parentSession?: string
-  /** 宿主内存里活着（删除会拒它）。 */
+  /** 宿主内存里活着（迁移搬不动它；删除会先停下它）。 */
   live?: boolean
   /**
    * 这条会话的日志格式代次：**最高**那一代，宿主读的就是它。
@@ -618,7 +618,7 @@ export interface SyncPushEntry {
   bytes: number
   action: 'upload' | 'update' | 'skip'
   /** `local-newer` = 两边各自写过、本机这份更新（`local-ahead` 是"远端确实是本机这份的前缀"）。 */
-  code: 'missing' | 'local-ahead' | 'local-newer' | 'identical' | 'remote-ahead' | 'diverged' | 'keep-local'
+  code: 'missing' | 'local-ahead' | 'local-newer' | 'identical' | 'remote-ahead' | 'diverged' | 'keep-local' | 'family-kept'
   /** 要动却动不了的原因（只有 `action: 'skip'` 的行有；缺失 = 旧宿主，界面归到「其它问题」）。 */
   blockedBy?: 'no-mapping' | 'missing-target' | 'live' | 'newer-unknown'
   /** 远端那份由哪台机器贡献（"远端领先 / 两边各自写过"要指名道姓）。 */
@@ -1234,6 +1234,10 @@ export interface RollbackResponse {
   restoredFiles: number
   restoredArtifacts: number
   registryRestored: boolean
+  /** 会话已经写回、但归属 / 归档 / 置顶里没补上的那几条（只有恢复删除备份时可能有）。 */
+  problems?: string[]
+  /** 补侧边栏标题的结果（含义同 `MigrationResponse.warm`；只有恢复删除备份时有）。 */
+  warm?: MigrationResponse['warm']
   backupDir: string
   createdAt: string
   sessions: number
@@ -1298,9 +1302,9 @@ export interface DeleteEntry {
   dir: string
   files: Array<{ name: string; bytes: number }>
   bytes: number
-  /** 宿主内存里活着（这种会被预览挡下，正常不会出现在条目里）。 */
+  /** 还开着：删除时会先停下它，正在进行的回复会中断。 */
   live: boolean
-  /** 日志 header 里的 `origin`（子智能体会话写 `subagent`）。 */
+  /** 日志 header 里的 `origin`（子智能体写 `subagent`、侧边对话写 `side`）。 */
   origin?: string
   /** 级联带进来的：点名的那个祖先会话（点名的那几条自己没有这一项，见宿主 `RemoveEntry.via`）。 */
   via?: { id: string; title?: string }
@@ -1316,12 +1320,14 @@ export interface DeleteResponse {
     entries: DeleteEntry[]
     files: number
     bytes: number
-    /** 级联带进来的条数：点名的会话的子智能体后代（它们跟着一起删）。 */
+    /** 级联带进来的条数：点名的会话的子智能体与侧边对话后代（它们跟着一起删）。 */
     cascaded: number
     /** 备份根（执行时真实落下的那一个在 `backupDir`）。 */
     backupRoot: string
   }
   applied: boolean
+  /** 真的删掉的会话 id：有几条没删成时比 `preview.entries` 少。 */
+  deletedIds: string[]
   dirsRemoved: number
   removedProjectDirs: string[]
   verified: boolean
@@ -1347,7 +1353,7 @@ export interface DeleteResponse {
  * 删除会话（`mode: 'apply'` 才真删，且**先备份再删**）。
  *
  * 回的是事件流：预览要扫整库找这些会话与它们的后代，应用要先把整份会话目录按字节备份、再逐条删、
- * 最后复核。计划本身不 ok（会话不在库里、宿主内存里活着…）与复核没过**都还是结果**——它们带着完整
+ * 最后复核。计划本身不 ok（会话不在库里、宿主不支持删除…）与复核没过**都还是结果**——它们带着完整
  * 的 `preview`，页面要把清单与问题摆出来。
  */
 export async function deleteSessions(

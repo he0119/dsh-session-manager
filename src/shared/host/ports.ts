@@ -13,6 +13,8 @@ import type {
   EffectMode,
   HostRegistryPort,
   RetitleOutcome,
+  SessionDeletionPort,
+  SessionLineage,
   TitleRefreshOptions,
   TitleRefreshPort,
 } from '../types.ts'
@@ -83,7 +85,8 @@ interface HostWorkspaceService {
 
 /** 宿主的 `sessionPersistence`：只要"现在磁盘上有哪些会话、各自的 header 是什么"。 */
 interface HostSessionPersistence {
-  list(): Promise<Array<{ header: unknown }>>
+  /** `location` 只有真的写到盘上的会话才有；刚建好、还没写过的没有。 */
+  list(): Promise<Array<{ header: unknown; location?: unknown }>>
 }
 
 /**
@@ -510,6 +513,8 @@ export function directoryPickerKind(ctx: unknown): PickerKind {
 export interface RegistryOps {
   archive(sessionId: string): Promise<void>
   unarchive(sessionId: string): Promise<void>
+  /** 置顶（排到置顶区最前）；恢复删掉的会话时用它把原来的置顶补回去。 */
+  pin(sessionId: string): Promise<void>
 }
 
 /**
@@ -519,23 +524,61 @@ export interface RegistryOps {
  */
 export function archiveOps(ctx: unknown): RegistryOps | undefined {
   const registry = optionalService(ctx, 'workspaceRegistry') as
-    | { archiveSession?: unknown; unarchiveSession?: unknown }
+    | { archiveSession?: unknown; unarchiveSession?: unknown; pinSession?: unknown }
     | undefined
   const archive = registry?.archiveSession
   const unarchive = registry?.unarchiveSession
-  if (typeof archive !== 'function' || typeof unarchive !== 'function') return undefined
+  const pin = registry?.pinSession
+  if (typeof archive !== 'function' || typeof unarchive !== 'function' || typeof pin !== 'function') return undefined
   return {
     archive: (sessionId) => Promise.resolve((archive as (id: string) => unknown).call(registry, sessionId)).then(() => undefined),
     unarchive: (sessionId) =>
       Promise.resolve((unarchive as (id: string) => unknown).call(registry, sessionId)).then(() => undefined),
+    pin: (sessionId) => Promise.resolve((pin as (id: string) => unknown).call(registry, sessionId)).then(() => undefined),
+  }
+}
+
+/**
+ * 探测宿主的删除会话能力（`ctx.workspaceRegistry.deleteSession()`，DSH 0.4.1-alpha.2 起带删除前的检查步骤）。
+ *
+ * @param ctx - 宿主上下文。
+ * @returns 删除接口；没有工作区服务（不是 Web profile），或会话存储不支持删除时 `undefined`。
+ */
+export function sessionDeletionPort(ctx: unknown): SessionDeletionPort | undefined {
+  const registry = optionalService(ctx, 'workspaceRegistry') as
+    | { deleteSession?: unknown; canDeleteSessions?: unknown }
+    | undefined
+  const persistence = optionalService(ctx, 'sessionPersistence') as Partial<HostSessionPersistence> | undefined
+  const remove = registry?.deleteSession
+  const list = persistence?.list
+  // `canDeleteSessions` 与删除前的检查步骤是同一版加的：没有它就不能保证先备份再删，按不支持处理。
+  if (typeof remove !== 'function' || typeof list !== 'function' || registry?.canDeleteSessions !== true) return undefined
+  return {
+    listStored: async () =>
+      (await list.call(persistence)).filter((item) => item.location !== undefined).map(({ header }) => {
+        const { id, origin, parentSession } = header as SessionLineage
+        return {
+          id,
+          ...(origin === undefined ? {} : { origin }),
+          ...(parentSession === undefined ? {} : { parentSession }),
+        }
+      }),
+    deleteSession: (sessionId, precondition) =>
+      Promise.resolve(
+        (remove as (id: string, options: { precondition: () => Promise<boolean> }) => Promise<readonly string[]>).call(
+          registry,
+          sessionId,
+          { precondition },
+        ),
+      ),
   }
 }
 
 /**
  * 宿主内存里活着的会话 id（`ctx.sessions.list()`）。
  *
- * 删除会拒掉这些会话：宿主手里还有它们的**内存副本与写句柄**，日志被搬走之后它照样会往里写，
- * 于是磁盘上会出现一条"半条会话"。这与宿主自己拒绝归档一条正在跑的会话是同一件事。
+ * 宿主手里还有它们的**内存副本与写句柄**：直接挪走日志，它照样会往里写，磁盘上就会出现一条"半条会话"。
+ * 所以迁移跳过它们；删除交给宿主做（它会先停下会话），预览只用这份名单提醒用户。
  *
  * @param ctx - 宿主上下文。
  * @returns 活着的会话 id；服务不在或形状不认时是空集（＝判断不了，不是"都不活着"）。
@@ -552,7 +595,7 @@ export function liveSessionIds(ctx: unknown): ReadonlySet<string> {
     }
     return ids
   } catch {
-    // 列会话不该把"删除"这条路径整个打挂：判断不了就当空集，预览那边也不会谎称它们一定没在跑。
+    // 列会话不该把调用方整个打挂：判断不了就当空集。
     return new Set<string>()
   }
 }

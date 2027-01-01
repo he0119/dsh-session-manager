@@ -8,6 +8,8 @@ import test from 'node:test'
 
 import {
   deleteCascadeNote,
+  deletedCascadeCount,
+  deleteLiveNote,
   deletePlanVerdict,
   describeDeleteResult,
   describeRemoteRemoval,
@@ -25,9 +27,22 @@ test('确认弹窗那句结论：计划可用说删几条，不可用说这次�
   assert.equal(deletePlanVerdict({ ok: false, entries: [], cascaded: 0 }, t), 'manage.delete.planBlocked')
 })
 
-test('级联说明只在真有条子智能体跟着走时出现', () => {
+test('级联说明只在真有会话跟着走时出现', () => {
   assert.equal(deleteCascadeNote(0, t), undefined)
   assert.equal(deleteCascadeNote(3, t), 'manage.delete.planCascade:{"count":3}')
+})
+
+test('还开着的那几条：有几条说几条，一条都没有就不说', () => {
+  const entry = (id: string, live: boolean) => ({ id, live })
+  assert.equal(deleteLiveNote([entry('a', true), entry('b', false), entry('c', true)], t), 'manage.delete.liveNote:{"count":2}')
+  assert.equal(deleteLiveNote([entry('a', false)], t), undefined)
+})
+
+test('结果页的级联条数只数真的删掉的那些', () => {
+  const via = { id: 'a' }
+  const entries = [{ id: 'a', live: false }, { id: 'b', live: false, via }, { id: 'c', live: false, via }]
+  assert.equal(deletedCascadeCount(entries, ['a', 'b']), 1)
+  assert.equal(deletedCascadeCount(entries, []), 0)
 })
 
 test('远端那句话：本地删了包、别处还有副本时两句都说；别处没有时说"不会再拉回来"', () => {

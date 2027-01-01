@@ -336,7 +336,7 @@ function referentName(referent: { readonly id: string; readonly title?: string }
 /**
  * 计划清单里那枚"这条是怎么进来的"标签。
  *
- * 删除与迁移都会**沿着父子关系向下展开**（见 `src/operations/remove/remove.ts` 的 `familyOf()` 与 `src/operations/migrate/migrate.ts`），
+ * 删除与迁移都会**沿着父子关系向下展开**（见 `src/shared/family.ts` 与 `src/operations/migrate/migrate.ts`），
  * 所以清单里会冒出用户没勾过的会话；这枚标签就是它们的解释——"跟着 <点名的会话> 一起走"。判据与
  * 称呼只写这一处，动词由调用方给（删除说「随父删」、迁移说「随父迁」）。
  *

@@ -22,6 +22,7 @@ import {
   hostCheckpointPort,
   hostRegistryPort,
   liveSessionIds,
+  sessionDeletionPort,
   titleRefreshPort,
 } from './shared/host/ports.ts'
 import { logLines, type HostLoggerLike } from './shared/host/log-lines.ts'
@@ -226,7 +227,9 @@ export function apply(ctx: Context, config: PluginConfigInput = {}): () => void 
       // 重新生成名称要读宿主那套名称服务（`sessionTitle` + `sessions` + `sessionQuery` +
       // `sessionPersistence`），只有这里能探测；缺任何一件就返回 undefined，界面据此禁用按钮。
       titleRefresh: () => titleRefreshPort(ctx),
-      // 删除会拒掉"宿主内存里活着"的会话（它手里还有内存副本与写句柄）。
+      // 删除交给宿主的官方接口；缺席时预览直接说明这个宿主删不了。
+      sessionDeletion: () => sessionDeletionPort(ctx),
+      // 宿主内存里还开着的会话：迁移跳过，删除预览里提醒会先停下。
       liveSessionIds: () => liveSessionIds(ctx),
       // WebDAV 同步：运行时按需造（每次请求重新解析密码引用），/state 只看非敏感的那几个字段。
       sync: () => syncRuntime(ctx, config),

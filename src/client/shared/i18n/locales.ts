@@ -255,7 +255,8 @@ export const zh = {
   'backup.restore.confirm': '确认恢复',
   'backup.restore.running': '恢复中…',
   'backup.restore.actions': '以下是恢复会做的 {count} 个动作（还没有写入磁盘）：',
-  'backup.restore.done': '已恢复 {sessions} 条会话、还原 {files} 个文件（注册表未改动）。',
+  'backup.restore.done': '已恢复 {sessions} 条会话、还原 {files} 个文件。',
+  'backup.restore.reload': '侧边栏里没看到它们的话，刷新一下页面。',
 
   // ---- 会话（逐条管理：归档 / 重算名称 / 迁移 / 删除） ----
   'manage.title': '会话库',
@@ -354,6 +355,8 @@ export const zh = {
   'manage.delete.running': '删除中…',
   'manage.delete.progress.note': '删除先备份再删；中断的话这份备份就在「恢复」里，点一下就能还原。',
   'manage.delete.backupTo': '先备份再删，删错了在「恢复」里找回来。',
+  'manage.delete.notRestorable': '定时任务和机器人绑定找不回来；会话自己建的 Git 工作目录可能被清理，分支会保留。',
+  'manage.delete.liveNote': '其中 {count} 条还开着：会先停掉它们，正在进行的回复会中断。',
   'manage.delete.remote': '同时删除远端',
   'manage.delete.remoteHint':
     '远端这一格一起删掉，别的机器上的副本会在它下次同步时跟着删。远端没有备份。',
@@ -361,7 +364,7 @@ export const zh = {
   // ── 删除的结论与说明（宿主只回结构，这几句由界面拼）────────────────────────
   'manage.delete.plan': '将删除 {count} 个会话，先备份再删。',
   'manage.delete.planBlocked': '这次不会删任何会话：先解决下面的问题。',
-  'manage.delete.planCascade': '其中 {count} 条是子智能体会话，跟着点名的会话一起删。',
+  'manage.delete.planCascade': '其中 {count} 条是子智能体或侧边对话，跟着点名的会话一起删。',
   'manage.delete.done': '已删除 {count} 个会话。',
   'manage.delete.nothingDone': '这次没有删除任何会话：先解决下面的问题，再试一次。',
   'manage.delete.verifyFailed': '复核没通过：见下面的问题清单。',
@@ -392,10 +395,10 @@ export const zh = {
   'manage.delete.acknowledge':
     '删掉之后这些会话的日志就没了；需要时去「恢复」里找回来。',
   'manage.delete.hint':
-    '删除前会备份。活动中的会话无法删除，详见「说明」。',
+    '删除前会备份。还开着的会话会先停掉再删，详见「说明」。',
   'manage.delete.via': '随父删',
   'manage.delete.viaTip':
-    '这条是子智能体：它属于你点名的「{name}」（可能隔了几层），所以跟着一起删——不然它留在盘上，就再也没有入口了。',
+    '这条是子智能体或侧边对话：它属于你点名的「{name}」（可能隔了几层），所以跟着一起删——不然它留在盘上，就再也没有入口了。',
   'list.lockedSubagentTip':
     '这条子智能体跟着父会话「{name}」走：要动它就勾上面那条父会话，它会一起走。',
   'manage.tag.parentElsewhere': '父在别目录',
@@ -435,7 +438,7 @@ export const zh = {
   'tag.archivedTip': '你归档过的会话，侧边栏默认不显示；要看就在侧边栏的「视图选项」里打开。',
   'tag.live': '活动中',
   'tag.liveTip':
-    '这条会话正开着或者还在跑，宿主还没放手：这次删不掉也搬不动。Web 端没法单独关掉它——重启 DSH，重启后别先点开它，直接删。',
+    '这条会话正开着或者还在跑。删除时会先停掉它，正在进行的回复会中断；迁移搬不动它，重启 DSH 之后别先点开，直接迁。',
   'tag.version': 'v{version}',
   'tag.versionTip':
     '这条会话的日志是第 {version} 代格式。整体重写一次就多留一代，老代次不会被删——右栏「日志格式」列出它留着哪几代。',
@@ -453,7 +456,7 @@ export const zh = {
   'help.entry.export': '勾选会话后，点列表底部的「导出」下载 .dshsess 包。父会话会带上它的子智能体会话。',
   'help.entry.import': '点页头的「导入」，或把 .dshsess 包拖进页面。选择目标目录并预览，确认后写入。',
   'help.entry.sync': '页头那枚同步状态打开：在几台机器之间同步会话（WebDAV），先给一份只读计划，确认才真的拉取与推送。远端地址、机器名与路径映射在插件设置里改，改完不用重启。会话日志引用的附件对象走远端一个共享目录，字节相同的只传一次：本机缺的取回、远端缺的补上，两边都没有的只报一句（它在计划里不出现）。',
-  'help.entry.backup': '页头那枚「恢复」打开：几个会写入磁盘的操作共同的后悔面，迁移、删除、同步覆盖本机那份之前都会先留一份字节级备份。「回滚」把迁移搬走的那份搬回来（连工作区注册表一起还原），「恢复」只把备份里那份搬回去，注册表不动。',
+  'help.entry.backup': '页头那枚「恢复」打开：几个会写入磁盘的操作共同的后悔面，迁移、删除、同步覆盖本机那份之前都会先留一份字节级备份。「回滚」把迁移搬走的那份搬回来（连工作区注册表一起还原），「恢复」把备份里那份搬回去；恢复删掉的会话时，还会补回它原来的工作区、归档和置顶，不影响后来的其他改动。',
   'help.where.title': '数据从哪来',
   'help.where.library': '会话库',
   'help.where.libraryText': '每个目录就是一条会话；名称、大小和是否显示都从这里的日志读出来。',
@@ -466,16 +469,14 @@ export const zh = {
   'help.faq.transcriptA': '是全部：日志里每一条事件都在时间线上，连名称是怎么定下来的也在。单格文本有上限（默认 4000 个字符），被截的那一格会写明并给一个「查看全文」按钮；一次读 80 条事件，「加载更多」往下接。坏行不当成整份失败，只报出条数与行号。这一页由插件自己解析日志，所以侧边栏看不见的会话也能读。',
   'help.faq.retitleQ': '「重新生成名称」为什么有的会话跳过了？',
   'help.faq.retitleA': '三种情况会跳过，都不是失败：你手动改过名的（重算会覆盖你起的名字）、子智能体会话（名称在侧边栏里看不见）、还没有用户消息或从没有过主模型请求的（没有可命名的东西，或没有可用的路由）。动作结束后会逐类报出来。',
-  'help.faq.deletedQ': '删掉了，侧边栏为什么还在？',
-  'help.faq.deletedA': '侧边栏要等宿主重新扫一遍会话库，扫完之前那几行还会在。',
   'help.faq.restartQ': '迁移完了，什么时候需要重启 DSH？',
   'help.faq.restartA': '正常不用：改完注册表之后插件把活儿交给宿主自己做，界面立刻按新归属显示，会话 id 一个都没变。只有宿主上没有那套动作时（只有工具没有界面的前端、老版本）才会提示重启；那时别改任何工作区。带「活动中」标签的会话这次搬不动，重启 DSH 之后再迁一次。',
-  'help.faq.liveQ': '「活动中」这条会话怎么关掉？',
-  'help.faq.liveA': 'Web 端没有「关闭某条会话」：宿主把用过（点开过、跑过轮次）的会话取成内存里活着的实例，之后不再主动放掉。让它放手的办法是重启 DSH——正在跑的轮次先停掉再重启；重启后别先点开目标会话，直接删或迁。你当前正在用的那条重启后又会是「活动中」。脚本化的 ACP 客户端另有 session/close，可以单条关闭。',
+  'help.faq.liveQ': '「活动中」的会话能删、能迁吗？',
+  'help.faq.liveA': '能直接删：DSH 会先停掉它再删，正在进行的回复会中断。迁移搬不动：会话用过（点开过、跑过轮次）之后，DSH 会一直把它留在内存里，Web 端也没有「关闭某条会话」。要迁就重启 DSH——正在跑的轮次先停掉再重启，重启后别先点开目标会话，直接迁。你当前正在用的那条重启后又会是「活动中」。脚本化的 ACP 客户端另有 session/close，可以单条关闭。',
   'help.faq.backupQ': '备份放在哪？「回滚」和「恢复」差在哪？',
-  'help.faq.backupA': '迁移、导入和删除之前都会先备份，清单在「恢复」里。「回滚」把会话目录、日志和工作区注册表一起还原；「恢复」只把删掉的会话目录搬回来——删除本来就没碰过注册表。',
+  'help.faq.backupA': '迁移、导入和删除之前都会先备份，清单在「恢复」里。「回滚」把会话目录、日志和工作区注册表一起还原；「恢复」把删掉的会话搬回来，并补回它们的工作区归属、归档和置顶，不影响删除之后的其他改动。定时任务和机器人绑定恢复不了。',
   'help.faq.familyQ': '删掉或迁走一条会话，它的子智能体怎么办？',
-  'help.faq.familyA': '子智能体跟着父会话走：删父会话、迁父会话都会带上它，确认弹窗里逐条列出，一次备份就装下整族。也可以只删子智能体，但父会话下面那一行从此点不开。',
+  'help.faq.familyA': '子智能体跟着父会话走：删父会话、迁父会话都会带上它，确认弹窗里逐条列出，一次备份就装下整族；父会话还在时，不能只删子智能体。删除还会带上从这条会话打开的侧边对话。',
   'help.faq.exportQ': '导出包里有什么？',
   'help.faq.exportA':
     '会话日志本身（包括改写目录时留下的历史日志），以及日志里引用到的图片 / 文件对象——它们平时放在本机的附件库里（$DSH_HOME/attachments/），不带上的话，包在另一台机器上打开时图片是空的；不含这条会话创建过的普通工作文件。',
@@ -616,6 +617,7 @@ export const zh = {
   'sync.tag.keepLocal': '保留本机',
   'sync.tag.keepRemote': '保留远端',
   'sync.tag.keepBoth': '保留两份',
+  'sync.tag.familyKept': '留在本机',
   // 「看差异」那一页（只读）：列头、按钮、以及三类关系各一句话——"两边各自写过"时人要做的决定
   // 全靠这一页，所以关系那三句要说得像人话，不能只报数字。
   'sync.diff.column': '差异',
@@ -1019,7 +1021,8 @@ export const en: LocaleDictOf<typeof NS> = {
   'backup.restore.confirm': 'Confirm restore',
   'backup.restore.running': 'Restoring…',
   'backup.restore.actions': '{count} steps this restore would take (nothing written yet):',
-  'backup.restore.done': 'Restored {sessions} sessions and {files} files (the registry was left untouched).',
+  'backup.restore.done': 'Restored {sessions} sessions and {files} files.',
+  'backup.restore.reload': 'If they are missing from the sidebar, reload the page.',
 
   'manage.title': 'Session library',
   'manage.hint': 'Includes sessions hidden from the sidebar.',
@@ -1117,13 +1120,15 @@ export const en: LocaleDictOf<typeof NS> = {
   'manage.delete.running': 'Deleting…',
   'manage.delete.progress.note': 'Delete backs up first and only then removes; if it stops, open Restore and bring that backup back.',
   'manage.delete.backupTo': 'Backed up before deleting; find it again under Restore.',
+  'manage.delete.notRestorable': 'Scheduled tasks and bot bindings cannot be restored. Git worktrees the session created may be cleaned up; their branches stay.',
+  'manage.delete.liveNote': '{count} of them are still open: they are stopped first, which interrupts any reply in progress.',
   'manage.delete.remote': 'Delete from the remote too',
   'manage.delete.remoteHint':
     'Also deletes this machine\'s remote bundle; copies on other machines go when those machines next sync. The remote copy has no backup.',
   'manage.delete.problemsTitle': '{count} could not be done',
   'manage.delete.plan': 'Will delete {count} sessions; backup first, then delete.',
   'manage.delete.planBlocked': 'Nothing will be deleted this time: clear the problems below.',
-  'manage.delete.planCascade': '{count} of them are subagent sessions and are deleted along with the sessions you ticked.',
+  'manage.delete.planCascade': '{count} of them are subagents or side conversations and are deleted along with the sessions you ticked.',
   'manage.delete.done': 'Deleted {count} sessions.',
   'manage.delete.nothingDone': 'Nothing was deleted this time: clear the problems below, then try again.',
   'manage.delete.verifyFailed': 'Verification failed: see the problems below.',
@@ -1153,10 +1158,10 @@ export const en: LocaleDictOf<typeof NS> = {
   'run.error': 'Did not finish: {reason}',
   'manage.delete.acknowledge':
     'The session logs are gone after this; bring them back under Restore if needed.',
-  'manage.delete.hint': 'Sessions are backed up before deletion. Live sessions cannot be deleted. See Help.',
+  'manage.delete.hint': 'Sessions are backed up before deletion. Open sessions are stopped first. See Help.',
   'manage.delete.via': 'with parent',
   'manage.delete.viaTip':
-    'This is a subagent session: it belongs to “{name}”, one of the sessions you ticked (possibly a few levels up), so it is deleted with it — left behind, it would have no way back in.',
+    'This is a subagent or side conversation: it belongs to “{name}”, one of the sessions you ticked (possibly a few levels up), so it is deleted with it — left behind, it would have no way back in.',
   'list.lockedSubagentTip':
     'This subagent follows its parent session “{name}”: tick that parent session to act on it — it comes along.',
   'manage.tag.parentElsewhere': 'parent elsewhere',
@@ -1196,7 +1201,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'tag.archivedTip': 'You archived it, so the sidebar hides it by default — show it again under the sidebar’s View options.',
   'tag.live': 'active',
   'tag.liveTip':
-    'This session is open or still running, so the host still holds it: it cannot be deleted or moved this time. The Web side cannot close one session — restart DSH, and after the restart delete it without opening it first.',
+    'This session is open or still running. Deleting stops it first and interrupts any reply in progress; it cannot be migrated until you restart DSH and migrate it without opening it first.',
   'tag.version': 'v{version}',
   'tag.versionTip':
     'This session’s log is format generation {version}. A full rewrite leaves the older generation beside it — the detail panel lists which generations this session keeps.',
@@ -1213,7 +1218,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'help.entry.export': 'Select sessions and click Export below the list to download a .dshsess bundle. Exporting a parent includes its subagent sessions.',
   'help.entry.import': 'Click Import in the header or drop a .dshsess bundle onto the page. Choose a target directory, preview the plan, then confirm.',
   'help.entry.sync': 'Opened from the sync state in the header: syncs sessions between machines over WebDAV and first shows a read-only plan, pulling and pushing only once you confirm. The remote address, machine names and path mappings are set in the plugin settings, with no restart. Attachment objects referenced by session logs travel through one shared remote folder, and identical bytes are uploaded once: missing ones are fetched, ones the remote lacks are uploaded, and ones nobody has are reported in one line (they never show up in the plan).',
-  'help.entry.backup': 'Opened from Restore in the page header: the undo surface shared by the operations that write, where every migration, delete and overwrite of this machine’s copy leaves a byte-level backup first. Roll back brings back what a migration moved (the workspace registry included); Restore only moves the backed-up copy back and leaves the registry alone.',
+  'help.entry.backup': 'Opened from Restore in the page header: the undo surface shared by the operations that write, where every migration, delete and overwrite of this machine’s copy leaves a byte-level backup first. Roll back brings back what a migration moved (the workspace registry included); Restore moves the backed-up copy back; for deleted sessions it also puts back their workspace, archived and pinned state without touching later changes.',
   'help.where.title': 'Where the data comes from',
   'help.where.library': 'Session library',
   'help.where.libraryText': 'Each directory is one session; names, sizes and visibility are read from the logs here.',
@@ -1226,16 +1231,14 @@ export const en: LocaleDictOf<typeof NS> = {
   'help.faq.transcriptA': 'It is complete: every event in the log appears on the timeline, including how the title was decided. Each text block has a cap (4000 characters by default); a cut block says so and offers a “read it in full” button. It reads 80 events at a time, with “Load more” to continue. A line that cannot be parsed does not fail the whole log — the view reports how many and on which lines. This page parses the log inside the plugin, so sessions the sidebar cannot reach can be read here too.',
   'help.faq.retitleQ': 'Why did “Regenerate names” skip some sessions?',
   'help.faq.retitleA': 'Three cases are skipped, and none of them is a failure: sessions you renamed by hand (regenerating would overwrite your name), subagent sessions (their names are invisible in the sidebar), and sessions with no user message or no main-model request at all (there is nothing to name, or no route to name them with). The action reports each of those groups when it finishes.',
-  'help.faq.deletedQ': 'I deleted it — why is it still in the sidebar?',
-  'help.faq.deletedA': 'The sidebar drops those rows once the host rescans the session library.',
   'help.faq.restartQ': 'When does a migration ask me to restart DSH?',
   'help.faq.restartA': 'Normally never: once the registry changes, the plugin hands the work to the host, so the sidebar shows the new grouping right away with every session id unchanged. It only asks for a restart when the host lacks those actions (a tools-only front end, or an older version); until then, do not change any workspace. A session the host still holds in memory (tagged `active`) cannot move — migrate it again after a restart.',
-  'help.faq.liveQ': 'How do I close a session tagged “active”?',
-  'help.faq.liveA': 'The Web side has no “close this session” action: once a session has been used (opened, or run a turn), the host keeps it in memory as a live instance and never lets go on its own. What makes it let go is restarting DSH — stop a running turn first; after the restart, delete or migrate it without opening it. The session you are using right now is “active” again, which is expected. Scripted ACP clients have a separate session/close to shut one session down.',
+  'help.faq.liveQ': 'Can I delete or migrate a session tagged “active”?',
+  'help.faq.liveA': 'Delete works: DSH stops the session first, which interrupts any reply in progress. Migration does not: once a session has been used (opened, or run a turn), DSH keeps it in memory, and the Web side has no “close this session” action. To migrate it, restart DSH — stop a running turn first — and migrate it without opening it. The session you are using right now is “active” again after the restart, which is expected. Scripted ACP clients have a separate session/close to shut one session down.',
   'help.faq.backupQ': 'Where do backups go, and how do Roll back and Restore differ?',
-  'help.faq.backupA': 'Every migration, import and delete backs up first; the list is in Restore. Roll back restores the session directories, the logs and the workspace registry together; Restore only moves the deleted session directories back — deleting never touched the registry.',
+  'help.faq.backupA': 'Every migration, import and delete backs up first; the list is in Restore. Roll back restores the session directories, the logs and the workspace registry together; Restore brings deleted sessions back with their workspace, archived and pinned state, leaving later changes alone. Scheduled tasks and bot bindings cannot be restored.',
   'help.faq.familyQ': 'What happens to a session’s subagents when I delete or migrate it?',
-  'help.faq.familyA': 'Subagents follow their parent: deleting or migrating a parent takes them along, listed row by row in the confirm dialog, and one backup holds the whole family. Deleting a subagent alone is allowed, but that line under its parent will never open again.',
+  'help.faq.familyA': 'Subagents follow their parent: deleting or migrating a parent takes them along, listed row by row in the confirm dialog, and one backup holds the whole family. A subagent cannot be deleted alone while its parent exists. Deleting also takes side conversations opened from that session.',
   'help.faq.exportQ': 'What is inside an export bundle?',
   'help.faq.exportA':
     'The session logs themselves (including the older logs left behind by an earlier directory rewrite), plus the image/file objects those logs reference — normally kept in this machine’s attachment store ($DSH_HOME/attachments/); without them the images are blank when the bundle is opened on another machine. Not the ordinary workspace files the session created.',
@@ -1365,6 +1368,7 @@ export const en: LocaleDictOf<typeof NS> = {
   'sync.tag.keepLocal': 'Local only',
   'sync.tag.keepRemote': 'Remote only',
   'sync.tag.keepBoth': 'Keep both',
+  'sync.tag.familyKept': 'Kept here',
   // The "compare the two copies" page (read-only): column head, button, and one sentence per relation —
   // that page carries the whole decision when both sides wrote, so the three sentences have to read like
   // prose rather than just report numbers.
