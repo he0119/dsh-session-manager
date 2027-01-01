@@ -18,8 +18,9 @@ Status: implemented
 - 悬空登记：宿主**本来就不认**（`WorkspaceEntity.sessionIds` 按"header 的 cwd 归一 == 记录的 path"
   过滤，见 [「认领」是宿主那份成员表](2026-10-04-accounted-means-the-hosts-membership.md)），侧边栏早就
   当它们不存在；可插件判空时还拿它们当筹码，那块记录就永远删不掉。它们从哪来也是设计的一部分：
-  插件删除会话时刻意不清注册表（见
-  [删除先备份，且不碰注册表](../architecture/2026-09-28-delete-backs-up-and-spares-the-registry.md)）。
+  旧版插件删除会话时刻意不清注册表（见
+  [删除先备份，且不碰注册表](../architecture/2026-09-28-delete-backs-up-and-spares-the-registry.md)；现在由
+  [宿主清掉](../architecture/2027-01-01-deletion-goes-through-the-host.md)，但以前留下的还在）。
 
 两种失败形态都一样难看：用户点了「全部」，迁移报"搬了 N 条"，侧边栏仍留着那块工作区，而预览与结果里
 一个字都没提为什么——`liveSkipped`（宿主持着的会话）那条口子已经补过，这两条还没补。

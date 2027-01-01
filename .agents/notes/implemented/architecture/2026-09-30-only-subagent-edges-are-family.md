@@ -20,6 +20,9 @@ Status: implemented
 也只在子智能体边上往父链走（`dsh-api-session-controller` 的 `underArchivedSession` 一路上溯
 `parentSession`、遇到非子智能体的边就停；投递子智能体必须用 `validateAddress` 认的地址对）。
 
+**删除是唯一的例外**：宿主删父会话时会把侧边对话（`origin === "side"`）一起删，所以删除的预览与备份也要带上它
+（见 [删除会话交给宿主](2027-01-01-deletion-goes-through-the-host.md)）。分叉在哪条路上都不算。
+
 ## Alternatives considered
 
 **只判 `parentSession`。** 分叉会被当成子智能体：缩进、级联删除、级联迁移、单独操作的拒绝，四处一起错。

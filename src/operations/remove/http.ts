@@ -1,7 +1,6 @@
-// 删除与归档这两条端点：都只改本机的会话目录与注册表，改完广播一条"库变了"。
+// 删除与归档这两条端点：都由宿主自己改会话库与注册表，改完广播一条"库变了"。
 //
-// 删除不碰注册表（登记与归档状态原样还在），所以恢复走的是「恢复」那一份清单；归档只改注册表的
-// 归档集，然后把改动交给宿主认下（`takesEffect` 说的就是它）。
+// 删除前先备份，恢复走「恢复」那一份清单（会话目录搬回原位，归属、归档与置顶请宿主补回去）。
 //
 // @module dsh-session-manager/operations/remove/http
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -24,6 +23,7 @@ export function removeHandlers(ctx: WebContext): Record<string, Handler> {
     resolveTitle,
     projection,
     liveSessionIds,
+    sessionDeletion: () => deps.sessionDeletion?.(),
     // 勾了「同时删除远端」时走这条：删自己那一格里的包、留下删除记录（见 sync.ts 的
     // `removeRemoteCopies()`）。没配同步时这口子也照着给，那句"这次删不了远端"由 `deps.sync?.()` 缺席
     // 时原样报出来——比"静默只删本机"诚实。
@@ -65,7 +65,7 @@ export function removeHandlers(ctx: WebContext): Record<string, Handler> {
    * 删除会话：`mode=apply` 才真删（**先备份再删**），缺省只预览。
    *
    * 恢复不在这里：删掉的那份就在本插件备份根下，走「恢复」那份清单（见 journal.ts 的
-   * `BackupKind`）。删除**不碰注册表**，所以恢复之后登记与归档状态原样还在（见 src/operations/remove/remove.ts）。
+   * `BackupKind` 与 host/restore-placement.ts）。
    */
   const deleteSessions = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     let body: unknown
@@ -98,15 +98,15 @@ export function removeHandlers(ctx: WebContext): Record<string, Handler> {
         /** 「将会删掉什么」的那份计划（预览与执行同源）。 */
         preview: run.plan,
         applied: run.applied,
+        deletedIds: run.deletedIds,
         dirsRemoved: run.dirsRemoved,
         removedProjectDirs: run.removedProjectDirs,
         verified: run.verified,
         ...(run.backupDir === undefined ? {} : { backupDir: run.backupDir }),
         ...(run.remote === undefined ? {} : { remote: run.remote }),
         problems: run.plan.ok ? run.problems : run.plan.problems,
-        // 复核没过时那句话与原来 500 那次的正文一致（计划不 ok 时 `applied` 本来就是 false，
-        // 界面读的是 `preview`，与 409 那次一样）。
-        ...(apply && run.plan.ok && !run.verified
+        // 一条都没删成时 `applied` 是 false，原因在 problems 里，不归"复核没过"。
+        ...(run.applied && !run.verified
           ? { error: '删除后的复核未通过，请查看 problems 并从备份恢复' }
           : {}),
       }

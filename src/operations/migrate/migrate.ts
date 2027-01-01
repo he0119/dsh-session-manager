@@ -11,6 +11,13 @@ import { dirname, join, relative, resolve } from 'node:path'
 
 import { applyPlan, verifyAppliedPlan } from './execute.ts'
 import { warmCheckpoints, type WarmDeps } from '../../shared/host/checkpoint-warm.ts'
+import {
+  applyPlacement,
+  describePlacement,
+  planPlacement,
+  type PlacementDeps,
+  type PlacementPlan,
+} from '../../shared/host/restore-placement.ts'
 import { readManifest, rollback, type BackupKind, type BackupManifest, type RollbackResult } from '../../shared/journal.ts'
 import { projectionCacheDir } from '../../shared/paths.ts'
 import { createProjectionReader, type ProjectionCacheReader } from '../../shared/library/projection-cache.ts'
@@ -36,7 +43,7 @@ import type {
  * 同时要 `EffectDeps`（改完注册表交给宿主自己做）与 `WarmDeps`（迁移改写了 cwd，旧检查点的身份就对不上
  * 了，得请宿主重新折一遍）。
  */
-export interface MigrateDeps extends EffectDeps, WarmDeps {
+export interface MigrateDeps extends EffectDeps, WarmDeps, PlacementDeps {
   sessionsRoot: string
   registryPath: string
   backupRoot: string
@@ -181,6 +188,10 @@ export interface RollbackOutcome extends RollbackResult {
    * 永远是 `file-only`——回滚为了**原样保住工作区 id** 走的是整份写回文件那条路，不走宿主那套动作。
    */
   effect?: EffectOutcome
+  /** 会话内容恢复了、但归属 / 归档 / 置顶没补成的那几条（只有删除备份会有）。 */
+  problems?: string[]
+  /** 补侧边栏标题的结果：官方删除会清掉那份缓存，所以恢复删除备份时要补（别的备份不跑这一步）。 */
+  warm?: WarmOutcome
 }
 
 /** 备份清单里的一条（界面的"恢复"列表用）。 */
@@ -425,16 +436,37 @@ export function readBackup(deps: Pick<MigrateDeps, 'backupRoot'>, backupDir: unk
  * 而宿主的"新建工作区"只会分配新 id。所以这里整份写回文件：id 一个都不变，代价是要重启 DSH。
  */
 export async function rollbackMigration(
-  deps: Pick<MigrateDeps, 'backupRoot'>,
+  deps: Pick<MigrateDeps, 'backupRoot'> & PlacementDeps & WarmDeps,
   request: { backupDir: string; dryRun?: boolean; onProgress?: ProgressReporter },
 ): Promise<RollbackOutcome> {
   const { dir, manifest } = readBackup(deps, request.backupDir)
+  /*
+   * 删除备份：注册表不整份还原，只补这几条会话缺的归属、归档与置顶。算不出来不拦恢复——会话内容比这几项
+   * 要紧，原因收进 `problems`。
+   */
+  let placement: PlacementPlan | undefined
+  const problems: string[] = []
+  if (manifest.kind === 'delete') {
+    try {
+      placement = planPlacement(manifest)
+    } catch (error) {
+      problems.push(`所属工作区、归档与置顶没有恢复：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
   const result = await rollback(manifest, {
     backupDir: dir,
     dryRun: request.dryRun === true,
     ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
   })
-  // 只有注册表真的被还原过才谈得上"要生效"（删除那类备份从头到尾没碰过它）。
+  if (placement !== undefined) {
+    result.actions.push(...describePlacement(placement))
+    if (!result.dryRun) problems.push(...(await applyPlacement(placement, deps)))
+  }
+  const warm =
+    manifest.kind === 'delete' && !result.dryRun
+      ? await warmCheckpoints(manifest.sessions.map((session) => session.id), deps, request.onProgress)
+      : undefined
+  // 只有注册表整份还原过才谈得上"要重启才生效"（删除备份由宿主自己补，当场生效）。
   const effect: EffectOutcome | undefined =
     !result.dryRun && result.registryRestored ? { kind: 'file-only' } : undefined
   return {
@@ -444,6 +476,8 @@ export async function rollbackMigration(
     sessions: manifest.sessions.length,
     artifacts: (manifest.artifacts ?? []).length,
     ...(effect === undefined ? {} : { effect }),
+    ...(problems.length === 0 ? {} : { problems }),
+    ...(warm === undefined ? {} : { warm }),
   }
 }
 

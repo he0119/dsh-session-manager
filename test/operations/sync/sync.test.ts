@@ -14,6 +14,7 @@ import type { AttachmentRef } from '../../../src/shared/attachments.ts'
 import { isImportedSessionLog } from '../../../src/shared/attachments.ts'
 import { createDavClient, type DavPort } from '../../../src/operations/sync/dav.ts'
 import { scanAllAsync, type DiscoveredSession } from '../../../src/shared/library/discovery.ts'
+import { readManifest } from '../../../src/shared/journal.ts'
 import { sessionDir } from '../../../src/shared/paths.ts'
 import { projectKey } from '../../../src/shared/project-key.ts'
 import { mainDirectoryOf, workspaceStartingIn, readRegistry, writeRegistryAtomic } from '../../../src/shared/registry.ts'
@@ -65,6 +66,7 @@ import { attachmentRefCache } from '../../../src/operations/sync/attachments.ts'
 import { attachmentEvent, attachmentIdOf, assistantSourceEvent, makeAttachmentStore } from '../../fixtures/attachment-fixture.ts'
 import { BUNDLE_MIN_FORMAT_VERSION, buildBundle, readBundle } from '../../../src/operations/transfer/transfer.ts'
 import { putRemoteSession, startDavFixture, type DavFixture } from '../../fixtures/dav-fixture.ts'
+import { fakeHost } from '../../fixtures/fake-host.ts'
 import { sandboxDir } from '../../fixtures/sandbox.ts'
 import { workspaceTables } from '../../fixtures/registry.ts'
 
@@ -103,7 +105,13 @@ function writeSession(
   machine: Machine,
   id: string,
   createdAt: number,
-  options: { title?: string; cwd?: string; eventLines?: string[] } = {},
+  options: {
+    title?: string
+    cwd?: string
+    eventLines?: string[]
+    parentSession?: string
+    origin?: 'subagent' | 'side'
+  } = {},
 ): void {
   const header: SessionHeader = {
     type: 'session',
@@ -113,6 +121,8 @@ function writeSession(
     cwd: options.cwd ?? machine.cwd,
     isSeeded: false,
     delegationDepth: 0,
+    ...(options.parentSession === undefined ? {} : { parentSession: options.parentSession }),
+    ...(options.origin === undefined ? {} : { origin: options.origin }),
   }
   const lines = [JSON.stringify(header), JSON.stringify({ type: 'user/message', seq: 0, data: {} })]
   // 引用附件的那些行由调用方给（见 test/fixtures/attachment-fixture.ts 的 `attachmentEvent()`）：日志正文的形状
@@ -184,6 +194,8 @@ interface SyncTestOptions {
   attachments?: SyncDeps['attachments']
   /** 这次是只推不拉那一路（自动推送那条，见 `SyncDeps.pushOnly`）。 */
   pushOnly?: boolean
+  /** 宿主的官方删除接口；缺省用假宿主，给 `() => undefined` = 这个宿主删不了。 */
+  sessionDeletion?: SyncDeps['sessionDeletion']
   /** 两边各自写过时的裁决（会话 id → 正本）。 */
   decisions?: ReadonlyMap<string, SyncDecision>
   /** 应用这次要不要顺手整理自己那一格（见 `planTidy()`）。 */
@@ -213,6 +225,7 @@ function syncDepsOf(
     ...(options.hostCheckpoints === undefined ? {} : { hostCheckpoints: options.hostCheckpoints }),
     ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
     ...(options.pushOnly === undefined ? {} : { pushOnly: options.pushOnly }),
+    sessionDeletion: options.sessionDeletion ?? fakeHost({ ...machine, decodeAll }).sessionDeletion,
     pluginVersion: '0.0.1-test',
     now: () => new Date('2026-10-01T00:00:00.000Z'),
   }
@@ -4419,6 +4432,97 @@ test('同步：本机这份比删除新 → 留着并重新推上去，自己那
     await fixture.close()
     rmSync(SANDBOX, { recursive: true, force: true })
   }
+})
+
+/** 一台机器 + 一个空远端，跑完收拾干净（下面几条「整族跟着删」共用）。 */
+async function withFamily(
+  name: string,
+  run: (machine: Machine, dav: ReturnType<typeof createDavClient>, config: SyncSettings) => Promise<void>,
+): Promise<void> {
+  rmSync(SANDBOX, { recursive: true, force: true })
+  mkdirSync(SANDBOX, { recursive: true })
+  const fixture = await startDavFixture({ root: join(SANDBOX, `dav-${name}`) })
+  try {
+    const machine = makeMachine(name)
+    writeSession(machine, 'parent', 1000, { title: '父会话' })
+    writeSession(machine, 'child', 1100, { title: '子智能体', parentSession: 'parent', origin: 'subagent' })
+    writeSession(machine, 'side', 1200, { title: '侧边对话', parentSession: 'parent', origin: 'side' })
+    const dav = createDavClient({ baseUrl: fixture.url })
+    const config = settings(machine, { machineId: 'robot-a' })
+    await syncMachine(machine, dav, config, { apply: true })
+    await run(machine, dav, config)
+  } finally {
+    await fixture.close()
+    rmSync(SANDBOX, { recursive: true, force: true })
+  }
+}
+
+/** 这几条会话还在不在本机。 */
+function present(machine: Machine, ...ids: string[]): boolean[] {
+  return ids.map((id) => existsSync(sessionDir(machine.sessionsRoot, machine.cwd, id)))
+}
+
+test('同步：跟着删以族为单位——没有删除记录的后代列进计划、一起备份，并补上删除记录', async () => {
+  await withFamily('tombstone-family', async (a, dav, config) => {
+    await addTombstone(dav, 'robot-b', 'parent', 4_000_000_000_000)
+    // robot-b 的格子里还留着侧边对话那一份：没有删除记录的话，下次同步就会把它拉回来。
+    const bundle = await dav.get(remoteBundlePath('robot-a', 'side'))
+    const own = (await readIndex(dav, 'robot-a'))['entries'] as Array<{ id: string }>
+    await dav.put(remoteBundlePath('robot-b', 'side'), bundle)
+    const other = await readIndex(dav, 'robot-b')
+    other['entries'] = own.filter((entry) => entry.id === 'side')
+    await dav.put(remoteIndexPath('robot-b'), Buffer.from(JSON.stringify(other)))
+
+    const outcome = await syncMachine(a, dav, config, { apply: true })
+    assert.deepEqual([...outcome.plan.deletedIds].sort(), ['child', 'parent', 'side'], '预览里三条都看得到')
+    assert.deepEqual(present(a, 'parent', 'child', 'side'), [false, false, false])
+    const [backup] = readdirSync(join(a.base, 'backups'))
+    const { manifest } = readManifest(join(a.base, 'backups', backup!))
+    assert.deepEqual(manifest.sessions.map((session) => session.id).sort(), ['child', 'parent', 'side'])
+    const graves = (await readIndex(dav, 'robot-a'))['deleted'] as Array<{ id: string; at: number }>
+    assert.deepEqual(
+      graves.map((grave) => [grave.id, grave.at]).sort(),
+      [['child', 4_000_000_000_000], ['side', 4_000_000_000_000]],
+    )
+    const again = await syncMachine(a, dav, config, { apply: true })
+    assert.deepEqual(again.plan.pullIds, [])
+    assert.deepEqual(present(a, 'side'), [false], '别的机器格子里那份没有把它带回来')
+  })
+})
+
+test('同步：后代在删除之后更新过 → 整族都留着，说明原因，也不算没做到', async () => {
+  await withFamily('tombstone-family-kept', async (a, dav, config) => {
+    await addTombstone(dav, 'robot-b', 'parent', 2000)
+    await addTombstone(dav, 'robot-b', 'child', 2000)
+    const outcome = await syncMachine(a, dav, config, {
+      apply: true,
+      titles: { side: '侧边对话' },
+      sessionMeta: ({ id }) => ({ lastMessageAt: id === 'side' ? 3000 : 1000 }),
+    })
+    assert.deepEqual(outcome.plan.deletedIds, [])
+    assert.deepEqual(present(a, 'parent', 'child', 'side'), [true, true, true])
+    const kept = outcome.plan.push.filter((entry) => entry.code === 'family-kept')
+    assert.deepEqual(kept.map((entry) => entry.id).sort(), ['child', 'parent'])
+    assert.match(kept.find((entry) => entry.id === 'parent')!.reason!, /侧边对话 在本机更新过/)
+    assert.match(kept.find((entry) => entry.id === 'child')!.reason!, /父会话还留在本机/)
+    assert.deepEqual(collectLeftovers(outcome), [], '特意留着不是没做到')
+  })
+})
+
+test('同步：该跟着删却没删成 → 会话留着、说明原因，删除记录不丢，下次能接着删', async () => {
+  await withFamily('tombstone-not-deleted', async (a, dav, config) => {
+    await addTombstone(dav, 'robot-a', 'parent', 4_000_000_000_000)
+    const failed = await syncMachine(a, dav, config, { apply: true, sessionDeletion: () => undefined })
+    assert.equal(failed.deleted, undefined)
+    assert.match(failed.problems.join('\n'), /跟着别处删除时：这个宿主删不了会话/)
+    assert.deepEqual(present(a, 'parent', 'child', 'side'), [true, true, true])
+    const index = await readIndex(dav, 'robot-a')
+    assert.deepEqual((index['deleted'] as Array<{ id: string }>).map((grave) => grave.id), ['parent'])
+
+    const retried = await syncMachine(a, dav, config, { apply: true })
+    assert.deepEqual([...(retried.deleted?.ids ?? [])].sort(), ['child', 'parent', 'side'])
+    assert.deepEqual(present(a, 'parent', 'child', 'side'), [false, false, false])
+  })
 })
 
 test('删除时同时删远端：删掉自己那格的包、留下墓碑，下一次同步不会再把它拉回来', async () => {

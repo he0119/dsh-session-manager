@@ -17,6 +17,7 @@ import { pathRepairTool } from './operations/path-repair/tool.ts'
 import { createRemoteWriteGate, type RemoteWriteGate } from './operations/sync/remote-write.ts'
 import { syncTool } from './operations/sync/tool.ts'
 import {
+  archiveOps,
   effectMode,
   hostCheckpointPort,
   hostRegistryPort,
@@ -49,6 +50,8 @@ export function registerTools(
     decodeAll,
     // 每次调用重新探测（加载条目会随 profile 的热应用来去），探测不到就是"只能重启"。
     hostRegistry: () => hostRegistryPort(ctx),
+    // 恢复删除备份时，归档与置顶要请宿主补回去（见 restore-placement.ts）。
+    registryOps: () => archiveOps(ctx),
     // 迁移改写了 cwd，旧检查点因此对不上：统一处理时请宿主重折一遍（见 checkpoint-warm.ts）。
     hostCheckpoints: () => hostCheckpointPort(ctx),
     // 宿主持在内存里的会话搬不动（见 plan.ts 的 `BuildPlanOptions.live`）：两个入口都要问同一件事。

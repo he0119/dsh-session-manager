@@ -23,6 +23,7 @@ import type { DecodeAll, ProgressEvent, SessionHeader, WorkspaceRegistryState } 
 import { API_PREFIX, createApiHandlers, readBody, registerWebRoutes, type ApiDeps, type WebRouteLike } from '../../src/web.ts'
 import { encodeRawFrame } from '../../src/shared/log/zstd-frame.ts'
 import { putRemoteSession, startDavFixture } from '../fixtures/dav-fixture.ts'
+import { fakeHost, WorkspaceSessionReleaseTimeoutError } from '../fixtures/fake-host.ts'
 import { sandboxDir } from '../fixtures/sandbox.ts'
 import { workspaceTables } from '../fixtures/registry.ts'
 
@@ -330,6 +331,7 @@ function deps(
     decodeAll,
     now: () => new Date('2026-09-27T00:00:00.000Z'),
     pluginVersion: '0.0.0-test',
+    sessionDeletion: fakeHost({ ...sandbox, decodeAll }).sessionDeletion,
     ...extra,
   }
 }
@@ -359,7 +361,7 @@ test('GET /meta：位置与能力位先答出来，一条会话都不读', async
   const handlers = createApiHandlers(
     deps(sandbox, {
       pickerKind: () => 'browse',
-      registryOps: () => ({ archive: async () => {}, unarchive: async () => {} }),
+      registryOps: () => ({ archive: async () => {}, unarchive: async () => {}, pin: async () => {} }),
       syncInfo: () => ({ url: 'https://dav.example/dsh', machineId: 'laptop', mappings: 2 }),
       // 这两条是"贵"的那两条路：`/meta` 碰它们就说明它并不便宜，所以让它当场红。
       resolveTitle: () => {
@@ -449,7 +451,7 @@ test('/state 与 /meta：同一批字段是同一份取值（界面按"超集"�
       attachments: true,
       deps: {
         pickerKind: () => 'native',
-        registryOps: () => ({ archive: async () => {}, unarchive: async () => {} }),
+        registryOps: () => ({ archive: async () => {}, unarchive: async () => {}, pin: async () => {} }),
         titleRefresh: () => ({ refresh: async () => ({ status: 'unchanged', title: '随便' }) }),
         attachments: () => store.port,
         syncInfo: () => ({ url: 'https://dav.example/dsh', machineId: 'desktop', mappings: 0 }),
@@ -1694,7 +1696,7 @@ test('GET /state：会话行带上"侧边栏为什么不显示"，以及归档�
 test('GET /state：注入归档端口后 archiveAvailable 为 true', async () => {
   const sandbox = makeSandbox('web-state-archive-flag')
   const handlers = createApiHandlers(
-    deps(sandbox, { registryOps: () => ({ archive: async () => {}, unarchive: async () => {} }) }),
+    deps(sandbox, { registryOps: () => ({ archive: async () => {}, unarchive: async () => {}, pin: async () => {} }) }),
   )
   const { res, captured } = fakeRes()
   await handlers['GET /state']!(fakeReq('GET', `${API_PREFIX}/state`), res)
@@ -1729,6 +1731,7 @@ test('POST /delete：预览不写入磁盘、应用先备份再删，二者共�
   const applyBody = payload(applied)
   assert.equal(applyBody['applied'], true)
   assert.equal(applyBody['verified'], true)
+  assert.deepEqual(applyBody['deletedIds'], ['session-a'], '界面据此从清单里摘掉真的没了的那些')
   // 宿主只回结构：删了几条、复核过没过、远端怎样都在字段里，拼文案是界面的事。
   assert.equal('summary' in applyBody, false, '响应里不带渲染好的文字')
   assert.equal(typeof applyBody['backupDir'], 'string')
@@ -1757,8 +1760,26 @@ test('POST /delete：删父会话时把子智能体一起带上，预览里带�
   assert.equal(entries[0]!['via'], undefined)
   assert.deepEqual(entries[1]!['via'], { id: 'session-parent', title: '父会话' })
   assert.equal(entries[1]!['origin'], 'subagent')
-  // 级联条数按结构给（界面据此说那句「其中 1 条是子智能体会话」），响应里不再有拼好的文字。
+  // 级联条数按结构给（界面据此说那句「其中 1 条是子智能体或侧边对话」），响应里不再有拼好的文字。
   assert.equal('summary' in payload(captured), false)
+})
+
+test('POST /delete：宿主一条都没删成时带回原因，不说成“复核没过”', async () => {
+  const sandbox = makeSandbox('web-delete-refused')
+  writeSession(sandbox.sessionsRoot, 'session-a', CWD_A, 1000)
+  const host = fakeHost({ ...sandbox, decodeAll, failOn: () => new WorkspaceSessionReleaseTimeoutError('busy') })
+  const handlers = createApiHandlers(deps(sandbox, { sessionDeletion: host.sessionDeletion }))
+  const { res, captured } = fakeRes()
+  await handlers['POST /delete']!(
+    fakeReq('POST', `${API_PREFIX}/delete`, Buffer.from(JSON.stringify({ sessionIds: ['session-a'], mode: 'apply' }))),
+    res,
+  )
+  const body = payload(captured)
+  assert.equal(body['ok'], false)
+  assert.equal(body['applied'], false)
+  assert.deepEqual(body['deletedIds'], [])
+  assert.equal('error' in body, false)
+  assert.match((body['problems'] as string[]).join('\n'), /没能及时停下来/)
 })
 
 test('POST /delete：状态不允许（会话不在库里）时把完整计划带回来', async () => {
@@ -1799,6 +1820,7 @@ test('POST /archive：逐条调用宿主服务，部分失败不影响其余，�
         unarchive: async (id: string) => {
           calls.push({ op: 'unarchive', id })
         },
+        pin: async () => {},
       }),
     }),
   )
@@ -1850,6 +1872,7 @@ test('POST /archive：单独归档一条子智能体被拒，点名父会话时�
         unarchive: async (id: string) => {
           calls.push({ op: 'unarchive', id })
         },
+        pin: async () => {},
       }),
     }),
   )
@@ -1990,10 +2013,14 @@ test('POST /retitle：空清单回 400，正文不是 JSON 回 400，宿主没�
   assert.match(String(payload(refused)['error']), /没有会话名称服务/)
 })
 
-test('POST /rollback：删除备份走恢复（注册表不动），迁移备份照旧还原注册表', async () => {
+test('POST /rollback：删除备份走恢复，归属交给宿主补回，不整份还原注册表', async () => {
   const sandbox = makeSandbox('web-rollback-delete')
   writeSession(sandbox.sessionsRoot, 'session-a', CWD_A, 1000)
-  const handlers = createApiHandlers(deps(sandbox))
+  const host = fakeHost({ ...sandbox, decodeAll })
+  const handlers = createApiHandlers(
+    deps(sandbox, { hostRegistry: host.hostRegistry, registryOps: host.registryOps }),
+  )
+  const registryBefore = readRegistry(sandbox.registryPath).tables.workspaces
 
   const created = fakeRes()
   await handlers['POST /delete']!(
@@ -2017,6 +2044,9 @@ test('POST /rollback：删除备份走恢复（注册表不动），迁移备份
   const outcome = payload(rolled.captured)
   assert.equal(outcome['registryRestored'], false)
   assert.equal(existsSync(sessionDir(sandbox.sessionsRoot, CWD_A, 'session-a')), true)
+  assert.equal(outcome['problems'], undefined)
+  const members = (tables: typeof registryBefore) => Object.values(tables).map((item) => item.sessionIds)
+  assert.deepEqual(members(readRegistry(sandbox.registryPath).tables.workspaces), members(registryBefore))
 })
 
 // ---- WebDAV 同步 ----
@@ -2581,13 +2611,13 @@ test('POST /delete：先备整个会话目录再删，逐条报进度（预览�
       ['scan', 2, 0],
       ['scan', 2, 1],
       ['backup', 2, 0],
-      ['backup', 2, 1],
       ['remove', 2, 0],
+      ['backup', 2, 1],
       ['remove', 2, 1],
       ['verify', 2, 0],
       ['verify', 2, 1],
     ],
-    '备份在前、删除在后、最后逐条复核"真的不在了、备份里真的在"',
+    '逐族先备份再删、最后逐条复核"真的不在了、备份里真的在"',
   )
   assert.equal(payload(applied.captured)['verified'], true)
 })

@@ -1,13 +1,38 @@
 // 给各场景造一份"和宿主里一样"的依赖面：真实的 `createApiHandlers()` + 真实的位置与读取器。
 //
 // 注入的都是**生产实现**：解码器、标题读取器、投影读取器、扫库缓存、内容缓存。唯一假的是宿主侧那几件
-// 动作（注册表、检查点、活会话）——基准不管它们，界面那几条写操作也只跑预览。
+// 动作（注册表、检查点、活会话、官方删除）——基准不管它们的耗时。
 //
 // @module dsh-session-manager/bench/context
+import { rm } from 'node:fs/promises'
+
 import { createApiHandlers } from '../src/web.ts'
 import { createDavClient } from '../src/operations/sync/dav.ts'
+import { scanAllAsync } from '../src/shared/library/discovery.ts'
 import { decodeAll } from '../src/shared/log/log-decode.ts'
 import { startDavFixture } from '../test/fixtures/dav-fixture.ts'
+
+/**
+ * 假的官方删除接口：会话清单只扫一次，删的时候只移走目录。
+ *
+ * 基准量的是插件自己那几步（核对范围、备份、复核），宿主停会话、拿锁、清注册表的耗时不归这里管。
+ */
+function deletionHost(sessionsRoot) {
+  let stored
+  return {
+    listStored: async () => {
+      stored ??= (await scanAllAsync(sessionsRoot, decodeAll)).map(({ dir, header }) => ({ dir, ...header }))
+      return stored
+    },
+    deleteSession: async (id, precondition) => {
+      if (!(await precondition())) return []
+      const session = stored.find((item) => item.id === id)
+      await rm(session.dir, { recursive: true, force: true })
+      stored = stored.filter((item) => item !== session)
+      return [id]
+    },
+  }
+}
 
 /**
  * 造一份上下文。
@@ -29,6 +54,7 @@ export async function createContext(manifest, options = {}) {
     dav = createDavClient({ baseUrl: settings.url })
   }
 
+  const deletion = deletionHost(manifest.sessionsRoot)
   const deps = {
     paths: {
       sessionsRoot: manifest.sessionsRoot,
@@ -45,6 +71,7 @@ export async function createContext(manifest, options = {}) {
       hasCredentials: false,
     }),
     liveSessionIds: () => new Set(),
+    sessionDeletion: () => deletion,
     // 项目身份不在基准里量（它要起 git 进程，属于另一条路）：直接给空表，界面照旧显示路径。
     repos: async () => new Map(),
     now: () => new Date('2026-01-01T00:00:00Z'),

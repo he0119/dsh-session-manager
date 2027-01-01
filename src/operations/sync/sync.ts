@@ -51,13 +51,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { diffSessionLogs } from './session-diff.ts'
 import { readdirSync, rmSync, statSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { canonicalDir, type DirCanonicalizer } from '../../shared/canonical-path.ts'
 import type { AttachmentPort, AttachmentRef } from '../../shared/attachments.ts'
 import { warmCheckpoints, type WarmDeps } from '../../shared/host/checkpoint-warm.ts'
 import type { DavPort } from './dav.ts'
 import { scanAllAsync, type DiscoveredSession } from '../../shared/library/discovery.ts'
+import { deleteOnHost } from '../remove/host-delete.ts'
+import { deletionFamilyOf, deletionGroups } from '../../shared/family.ts'
 import { createBackup } from '../../shared/journal.ts'
 import { encodeSegment, parseSessionLogName } from '../../shared/paths.ts'
 import { decodeLogTextChunked } from '../../shared/log/log-decode.ts'
@@ -73,10 +75,10 @@ import {
   pathsCaseInsensitive,
   reservedMachineIdProblem,
 } from './settings.ts'
-import { type RemoteLibrary, tombstonesOf, readRemoteLibrary, remoteBundlePath, machineDirName, remoteIndexPath, indexPayload, type RemoteIndex, SYNC_NAMESPACE_DIR } from './index.ts'
+import { type RemoteLibrary, type Tombstone, tombstonesOf, readRemoteLibrary, remoteBundlePath, machineDirName, remoteIndexPath, indexPayload, type RemoteIndex, SYNC_NAMESPACE_DIR } from './index.ts'
 import { type SyncAttachmentIn, type SyncAttachmentOut, type AbsentAttachmentSession, type AttachmentReporter, type AbsentObjects, countPackedAttachments, pullAttachments, attachmentRefsOfBundle, attachmentRefsOfFiles, pushAttachments, indexedAttachmentOf, repairAttachments, summarizeAbsent } from './attachments.ts'
 import { type SyncTidyResult, planTidy, orphanBundles } from './tidy.ts'
-import type { ProgressEvent, EffectOutcome, WarmOutcome, DecodeAll, WorkspaceRegistryState, SessionLogFile, ProgressReporter, RegistryChange } from '../../shared/types.ts'
+import type { ProgressEvent, EffectOutcome, WarmOutcome, DecodeAll, WorkspaceRegistryState, SessionLogFile, ProgressReporter, RegistryChange, SessionDeletionPort } from '../../shared/types.ts'
 import { type EffectDeps, takeEffectOnHostAll } from '../../shared/host/take-effect.ts'
 import type { TitleQuery } from '../../shared/log/session-title.ts'
 import type { ProjectionCacheReader } from '../../shared/library/projection-cache.ts'
@@ -270,7 +272,16 @@ export interface SyncPushEntry {
   bytes: number
   action: 'upload' | 'update' | 'skip'
   /** 机器可读的分类（界面按它挑文案与过滤，不去解析 `reason`）。 */
-  code: 'missing' | 'local-ahead' | 'local-newer' | 'identical' | 'remote-ahead' | 'diverged' | 'keep-local'
+  code:
+    | 'missing'
+    | 'local-ahead'
+    | 'local-newer'
+    | 'identical'
+    | 'remote-ahead'
+    | 'diverged'
+    | 'keep-local'
+    /** 别处删过，但这一族里有本机更新的会话，不能跟着删（见 `planFollowedDeletions()`）。 */
+    | 'family-kept'
   /**
    * 没做成的原因（只有 `action: 'skip'` 的行有）。
    *
@@ -291,7 +302,8 @@ export interface SyncPushEntry {
  * 别处删过、本机这份更旧的一条会话：这次跟着删（先进备份，再删本机目录与这台机器那一格里的包）。
  *
  * 为什么跟着删而不是留着：留着就会在下一次同步里被当成"本机有、远端没有"重新推上去，删除等于没发生。
- * 判据只有一条：本机这份的最后活动时间不晚于那次删除（见 `Tombstone`）。
+ * 判据：本机这份的最后活动时间不晚于那次删除（见 `Tombstone`）；官方删除会连带子智能体与侧边对话，所以
+ * 还要看整族（见 `planFollowedDeletions()`）。
  */
 export interface SyncDeletedEntry {
   id: string
@@ -474,6 +486,72 @@ function timeText(value: number | undefined): string {
 }
 
 /**
+ * 别处删过的那些会话里，这次哪些跟着删、哪些留下。
+ *
+ * 官方删除以族为单位：删一条会话会连带它的子智能体与侧边对话，单独删子智能体则会被拒绝。所以只看每条
+ * 自己的活动时间不够：
+ *   - 后代里有比那次删除更新的、或在「不同步的工作区」里的 → 这一族不删，否则会把它们一起带走；
+ *   - 子智能体的父会话留着 → 它也留着；
+ *   - 后代自己没有删除记录、但也不比那次删除新 → 跟着父会话一起删，并按父会话那次删除算。
+ *
+ * @returns `graves`：要跟着删的会话 → 依据哪次删除；`kept`：本该删、这次留下的会话 → 原因。
+ */
+function planFollowedDeletions(
+  local: readonly DiscoveredSession[],
+  tombstones: ReadonlyMap<string, Tombstone>,
+  facts: {
+    activeAtOf: (session: DiscoveredSession) => number | undefined
+    excluded: (session: DiscoveredSession) => boolean
+  },
+): { graves: Map<string, Tombstone>; kept: Map<string, string> } {
+  const byId = new Map(local.map((session) => [session.id, session]))
+  const outlives = (session: DiscoveredSession, grave: Tombstone): boolean =>
+    facts.excluded(session) || (facts.activeAtOf(session) ?? 0) > grave.at
+  const graves = new Map<string, Tombstone>()
+  const kept = new Map<string, string>()
+  for (const session of local) {
+    const grave = tombstones.get(session.id)
+    if (grave !== undefined && !outlives(session, grave)) graves.set(session.id, grave)
+  }
+
+  /** 留下一条会让它的父 / 子也得重判，所以一直做到没有变化为止；每轮至少少一条，必然停得下来。 */
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const [id, grave] of [...graves]) {
+      const session = byId.get(id)
+      if (session === undefined) continue
+      const parentId = session.header.parentSession
+      const parentStays =
+        session.header.origin === 'subagent' &&
+        parentId !== undefined &&
+        byId.has(parentId) &&
+        !graves.has(parentId)
+      const survivor = deletionFamilyOf(local, [session]).find(
+        (member) => !graves.has(member.session.id) && outlives(member.session, grave),
+      )?.session
+      if (!parentStays && survivor === undefined) continue
+      graves.delete(id)
+      kept.set(
+        id,
+        survivor === undefined
+          ? `已在 ${grave.machine} 上删除，但它的父会话还留在本机，所以一起留着`
+          : `已在 ${grave.machine} 上删除，但跟着它的 ${survivor.title ?? survivor.id} 在本机更新过或不参与同步，所以都留着`,
+      )
+      changed = true
+    }
+  }
+
+  for (const [id, grave] of [...graves]) {
+    const session = byId.get(id)
+    if (session === undefined) continue
+    for (const member of deletionFamilyOf(local, [session])) {
+      if (!graves.has(member.session.id)) graves.set(member.session.id, grave)
+    }
+  }
+  return { graves, kept }
+}
+
+/**
  * 算一次同步的计划：哪几条拉取、哪几条推送、哪些不动和为什么。
  *
  * 判定顺序：
@@ -525,6 +603,10 @@ export function planSync(input: SyncPlanInput): SyncPlan {
   const deletedIds: string[] = []
   /** 所有机器索引里的删除记录（同一个 id 取最晚那次删除）。 */
   const tombstones = tombstonesOf(input.remote)
+  const followed = planFollowedDeletions(input.local, tombstones, {
+    activeAtOf: (session) => activeAt(input.sessionMeta?.(session)),
+    excluded: (session) => excludedOf(session.cwd),
+  })
   let bytesIn = 0
   let bytesOut = 0
 
@@ -631,8 +713,8 @@ export function planSync(input: SyncPlanInput): SyncPlan {
      * 重新推上去，删除等于没发生）。本机这份更新时保留——那条会话在删除之后还在这台机器上写过，
      * 按"谁更新谁赢"是它赢，墓碑在这台机器上作废。
      */
-    const grave = tombstones.get(session.id)
-    if (grave !== undefined && (mineActiveAt === undefined || mineActiveAt <= grave.at)) {
+    const grave = followed.graves.get(session.id)
+    if (grave !== undefined) {
       deleted.push({
         id: session.id,
         ...(session.title === undefined ? {} : { title: session.title }),
@@ -642,6 +724,11 @@ export function planSync(input: SyncPlanInput): SyncPlan {
         bytes,
       })
       deletedIds.push(session.id)
+      continue
+    }
+    const keptBecause = followed.kept.get(session.id)
+    if (keptBecause !== undefined) {
+      push.push({ ...common, action: 'skip', code: 'family-kept', reason: keptBecause })
       continue
     }
     if (remote === undefined) {
@@ -1162,10 +1249,11 @@ export function collectLeftovers(outcome: SyncOutcome): SyncLeftover[] {
   }
   for (const row of [...outcome.plan.pull, ...outcome.plan.push]) {
     /*
-     * `identical` 是"本来就没事"；`deleted` 是"别处删过了，这次不拉它"；`excluded` 更不是没做到——那是
+     * `identical` 是"本来就没事"；`deleted` 是"别处删过了，这次不拉它"；`family-kept` 是"别处删过，但这一族
+     * 本机更新，特意留着"；`excluded` 更不是没做到——那是
      * 用户自己把这块目录划出去了（算进「没做到」会让状态栏一直黄着，去追一件本来就该如此的事）。
      */
-    if (row.action !== 'skip' || row.code === 'identical' || row.code === 'deleted' || row.code === 'excluded') {
+    if (row.action !== 'skip' || row.code === 'identical' || row.code === 'deleted' || row.code === 'excluded' || row.code === 'family-kept') {
       continue
     }
     /*
@@ -1245,10 +1333,12 @@ export interface SyncDeps extends EffectDeps, WarmDeps {
   /**
    * 宿主内存里活着的会话 id（`ctx.sessions.list()`，见 src/index.ts）。
    *
-   * 只有"覆盖本机那份"这一步问它：宿主手里有内存副本与写句柄，日志被换掉之后它还会接着写
-   * （与删除拒掉活会话同一件事）。缺席 = 判断不了。
+   * 只有"覆盖本机那份"这一步问它：宿主手里有内存副本与写句柄，日志被换掉之后它还会接着写，
+   * 所以开着的会话不覆盖。缺席 = 判断不了。
    */
   liveSessionIds?: () => ReadonlySet<string>
+  /** 宿主的官方删除接口：「别处删过，这里跟着删」用它；缺席 = 这次不删，原因进问题清单。 */
+  sessionDeletion?: () => SessionDeletionPort | undefined
   pluginVersion?: string
   now?: () => Date
   /** 跑 git 的入口（读项目身份用）；缺省是真去跑 git。测试里注入一个假的，不必真建仓库。 */
@@ -1967,9 +2057,8 @@ export async function applyPreparedSync(
   /*
    * ── 跟着删：别处删过、本机这份更旧的那些（见 `SyncDeletedEntry`）────────────────────
    *
-   * 顺序照删除那条路：**先备份，备份不成功就一条都不删**（备份是唯一一份能恢复的副本），再删目录，
-   * 最后把这台机器那一格里的包删掉。注册表不动：宿主把"登记了但日志不在"当正常状态（与 remove.ts
-   * 同一条标准）。
+   * 与界面的删除共用一条路（见 remove/host-delete.ts）：逐族由宿主停下会话、先进备份、再由宿主删掉，工作区
+   * 归属、归档、置顶和其他插件的关联数据由宿主一起清。没删成的留着，下次同步再试。
    */
   const deletedIds = new Set(plan.deletedIds)
   const deletedNow: string[] = []
@@ -1978,50 +2067,35 @@ export async function applyPreparedSync(
     const doomed = plan.deleted
       .map((item) => byId.get(item.id))
       .filter((session): session is DiscoveredSession => session !== undefined)
-    let backedUp = true
-    try {
-      await createBackup({
-        backupRoot: deps.backupRoot,
-        sessionsRoot: deps.sessionsRoot,
-        registryPath: deps.registryPath,
-        sessions: doomed.map((session) => ({
+    const removal = await deleteOnHost(
+      deps,
+      deletionGroups(local, doomed).map((group) =>
+        group.map((session) => ({
           id: session.id,
-          sourceDir: session.dir,
-          files: session.files,
+          dir: session.dir,
           ...(session.title === undefined ? {} : { title: session.title }),
         })),
-        kind: 'delete',
-        ...(deps.now === undefined ? {} : { now: deps.now() }),
-      })
-    } catch (error) {
-      backedUp = false
-      deletedIds.clear()
-      problems.push(
-        `跟着删的备份没成功，这几条这次一条都没删：${error instanceof Error ? error.message : String(error)}`,
-      )
+      ),
+      deps.now === undefined ? {} : { now: deps.now() },
+    )
+    problems.push(...removal.problems.map((problem) => `跟着别处删除时：${problem}`))
+    deletedIds.clear()
+    for (const id of removal.deletedIds) {
+      deletedIds.add(id)
+      deletedNow.push(id)
+      deletedBytes += byId.get(id)?.files.reduce((sum, file) => sum + file.bytes, 0) ?? 0
     }
-    if (backedUp) {
-      for (const session of doomed) {
-        try {
-          await rm(session.dir, { recursive: true, force: true })
-          deletedNow.push(session.id)
-          deletedBytes += session.files.reduce((sum, file) => sum + file.bytes, 0)
-        } catch (error) {
-          problems.push(`跟着删 ${session.id} 失败：${error instanceof Error ? error.message : String(error)}`)
-        }
-      }
-      /*
-       * 这台机器那一格里的包也删掉（各机器只管自己那一格：别人的格子在它下次同步时自己清）。
-       * 索引条目在写索引那一步一起消失（`ownEntries` 建的时候就把这些 id 摘掉了）。
-       */
-      const ownHad = new Set((remote.indexes.get(ownDirName)?.entries ?? []).map((entry) => entry.id))
-      for (const id of deletedNow) {
-        if (!ownHad.has(id)) continue
-        try {
-          await deps.dav.delete(remoteBundlePath(deps.settings.machineId, id))
-        } catch (error) {
-          problems.push(`删远端 ${id} 的包失败：${error instanceof Error ? error.message : String(error)}`)
-        }
+    /*
+     * 这台机器那一格里的包也删掉（各机器只管自己那一格：别人的格子在它下次同步时自己清）。
+     * 索引条目在写索引那一步一起消失（`ownEntries` 建的时候就把这些 id 摘掉了）。
+     */
+    const ownHad = new Set((remote.indexes.get(ownDirName)?.entries ?? []).map((entry) => entry.id))
+    for (const id of deletedNow) {
+      if (!ownHad.has(id)) continue
+      try {
+        await deps.dav.delete(remoteBundlePath(deps.settings.machineId, id))
+      } catch (error) {
+        problems.push(`删远端 ${id} 的包失败：${error instanceof Error ? error.message : String(error)}`)
       }
     }
   }
@@ -2370,9 +2444,19 @@ export async function applyPreparedSync(
    */
   const ownDeleted = new Map<string, number>()
   for (const item of own?.deleted ?? []) ownDeleted.set(item.id, item.at)
+  // 该跟着删、这次没删成的不算"又出现了"：记录摘掉的话，下次就不会再删它了。
+  const doomedIds = new Set(plan.deletedIds)
   for (const id of [...ownDeleted.keys()]) {
-    const alive = (byId.has(id) && !deletedIds.has(id)) || pulled.includes(id)
+    const alive = (byId.has(id) && !doomedIds.has(id)) || pulled.includes(id)
     if (alive) ownDeleted.delete(id)
+  }
+  /*
+   * 跟着父会话一起删掉、自己在哪台机器上都没有删除记录的那些（侧边对话多半如此）：在这里补一条，不然别的
+   * 机器格子里那份下次又会被拉回来。时刻用父会话那次删除的，别处更新的副本因此照旧留得住。
+   */
+  const recorded = tombstonesOf(remote)
+  for (const item of plan.deleted) {
+    if (deletedIds.has(item.id) && !recorded.has(item.id)) ownDeleted.set(item.id, item.at)
   }
   /*
    * 两类要主动从自己这格撤下来：

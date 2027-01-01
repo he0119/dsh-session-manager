@@ -16,7 +16,7 @@ export interface SessionHeader {
   cwd?: string
   parentSession?: string
   isSeeded: boolean
-  origin?: 'subagent'
+  origin?: 'subagent' | 'side'
   delegationDepth: number
   agentPreset?: string
 }
@@ -244,6 +244,30 @@ export interface HostRegistryPort {
   members(workspaceId: string): Promise<readonly string[]>
   /** 删除工作区记录（源侧成员搬空之后才该调）。 */
   removeWorkspace(workspaceId: string): Promise<void>
+}
+
+/** 一条会话的来历：删除前核对「官方会一起删掉哪些」只要这三样。 */
+export interface SessionLineage {
+  id: string
+  origin?: string
+  parentSession?: string
+}
+
+/**
+ * 宿主的删除会话接口（`ctx.workspaceRegistry.deleteSession()`）里插件用得到的那两样。
+ *
+ * 宿主一次做完：请各处停下这些会话 → 逐条拿写锁 → 问 `precondition` → 删历史 → 清工作区归属、归档与
+ * 置顶 → 通知其他插件清理自己的关联数据。删除范围由宿主定：点名的那条加它的子智能体与侧边对话后代。
+ */
+export interface SessionDeletionPort {
+  /** 磁盘上现有的会话（宿主的会话存储现读的，不是缓存）。 */
+  listStored(): Promise<readonly SessionLineage[]>
+  /**
+   * 永久删除一条会话和它的后代。
+   * @param precondition 会话都停下、写锁都拿到之后问一次；返回 false 就一条都不删。
+   * @returns 删掉的会话 id；`precondition` 没放行时是空数组。
+   */
+  deleteSession(sessionId: string, precondition: () => Promise<boolean>): Promise<readonly string[]>
 }
 
 /**

@@ -12,6 +12,13 @@
 
 import type { Translate } from '../../shared/i18n/locales.ts'
 
+/** 清单里一条会话要看的那几样（`DeleteEntry` 够用）。 */
+export interface DeleteEntryFacts {
+  readonly id: string
+  readonly live: boolean
+  readonly via?: unknown
+}
+
 /** 确认弹窗那一句结论要看的那几样（`DeleteResponse.preview` 够用）。 */
 export interface DeletePlanFacts {
   readonly ok: boolean
@@ -60,7 +67,7 @@ export function deletePlanVerdict(plan: DeletePlanFacts, t: Translate): string {
 }
 
 /**
- * "其中 N 条是子智能体会话，跟着点名的会话一起删"——没有级联时返回 `undefined`。
+ * "其中 N 条是子智能体或侧边对话，跟着点名的会话一起删"——没有级联时返回 `undefined`。
  *
  * 确认弹窗与结果页共用：同一个事实（级联条数）在两处各说一句，措辞只能有一份。
  *
@@ -70,6 +77,32 @@ export function deletePlanVerdict(plan: DeletePlanFacts, t: Translate): string {
  */
 export function deleteCascadeNote(cascaded: number, t: Translate): string | undefined {
   return cascaded > 0 ? t('manage.delete.planCascade', { count: cascaded }) : undefined
+}
+
+/**
+ * 真的删掉的那些里，有几条是级联带进来的。
+ *
+ * 不能拿计划里的级联条数当结果：有几族没删成时，结果页会说多。
+ *
+ * @param entries 计划里的清单。
+ * @param deletedIds 真的删掉的会话 id。
+ * @returns 条数。
+ */
+export function deletedCascadeCount(entries: readonly DeleteEntryFacts[], deletedIds: readonly string[]): number {
+  const deleted = new Set(deletedIds)
+  return entries.filter((entry) => entry.via !== undefined && deleted.has(entry.id)).length
+}
+
+/**
+ * 确认弹窗里「还开着的会先停掉」那一句——一条都没开着时返回 `undefined`。
+ *
+ * @param entries 计划里的清单。
+ * @param t 翻译函数。
+ * @returns 那句说明，或 `undefined`。
+ */
+export function deleteLiveNote(entries: readonly DeleteEntryFacts[], t: Translate): string | undefined {
+  const count = entries.filter((entry) => entry.live).length
+  return count > 0 ? t('manage.delete.liveNote', { count }) : undefined
 }
 
 /**

@@ -317,6 +317,7 @@ export const SCENARIOS = [
       const result = lastResult(await call(context.ctx.handlers, 'POST /delete', { body: context.body }))
       assert.equal(result.mode, 'apply')
       assert.equal(result.applied, true)
+      assert.equal(result.deletedIds.length, 20)
     },
     async teardown(context) {
       rmSync(context.copy.dir, { recursive: true, force: true })

@@ -28,6 +28,7 @@ import {
   effectMode,
   hostRegistryPort,
   liveSessionIds,
+  sessionDeletionPort,
   titleRefreshPort,
 } from '../../src/shared/host/ports.ts'
 import { registerTools } from '../../src/tools.ts'
@@ -714,26 +715,59 @@ test('归档端口：服务在且形状对就交出去，缺席/形状不认时�
   await half.await()
   assert.equal(archiveOps(half.ctx), undefined)
 
-  // 两位都在：交出去的端口要真的把调用转给宿主服务（这里拿它当台账）。
+  // 几样都在：交出去的端口要真的把调用转给宿主服务（这里拿它当台账）。
   const calls: string[] = []
   const host2 = new Context()
   await startSibling(host2, 'tools', { register: (): (() => void) => () => {} })
   await startSibling(host2, 'workspaceRegistry', {
     archiveSession: (id: string) => { calls.push(`archive:${id}`) },
     unarchiveSession: (id: string) => { calls.push(`unarchive:${id}`) },
+    pinSession: (id: string) => { calls.push(`pin:${id}`) },
   })
   const fiber = host2.plugin({ name: 'full', inject: ['tools'], apply: (ctx: Context) => {} })
   await fiber.await()
   const ops = archiveOps(fiber.ctx)
-  assert.ok(ops, '两位都在时该交付')
+  assert.ok(ops, '几样都在时该交付')
   await ops.archive('session-a')
   await ops.unarchive('session-b')
-  assert.deepEqual(calls, ['archive:session-a', 'unarchive:session-b'])
+  await ops.pin('session-b')
+  assert.deepEqual(calls, ['archive:session-a', 'unarchive:session-b', 'pin:session-b'])
 
   // 形状完全不认识时也不许抛（`/state` 会读它）。
   assert.equal(archiveOps({}), undefined)
   assert.equal(archiveOps(undefined), undefined)
   assert.equal(archiveOps({ get: () => ({ archiveSession: 'not a function' }) }), undefined)
+})
+
+test('官方删除接口：宿主说得出能删才交付；没写入磁盘的会话不算；检查步骤原样传给宿主', async () => {
+  const seen: unknown[] = []
+  const hostWith = (canDeleteSessions: boolean | undefined) => {
+    const services: Record<string, unknown> = {
+      workspaceRegistry: {
+        canDeleteSessions,
+        deleteSession: async (id: string, options: { precondition: () => Promise<boolean> }) => {
+          seen.push(id, await options.precondition())
+          return [id]
+        },
+      },
+      sessionPersistence: {
+        list: async () => [
+          { header: { id: 'session-a', cwd: '/x', origin: 'side', parentSession: 'session-p' }, location: '/store/a' },
+          { header: { id: 'session-unsaved', cwd: '/x' } },
+        ],
+      },
+    }
+    return { get: (name: string) => services[name] }
+  }
+  const port = sessionDeletionPort(hostWith(true))!
+  assert.deepEqual(await port.listStored(), [{ id: 'session-a', origin: 'side', parentSession: 'session-p' }])
+  assert.deepEqual(await port.deleteSession('session-a', async () => false), ['session-a'])
+  assert.deepEqual(seen, ['session-a', false])
+
+  // 旧宿主也有 `deleteSession()`，但没有检查步骤：那样删就没有备份，按不支持处理。
+  assert.equal(sessionDeletionPort(hostWith(undefined)), undefined)
+  assert.equal(sessionDeletionPort(hostWith(false)), undefined)
+  assert.equal(sessionDeletionPort({}), undefined)
 })
 
 test('活着的会话：读宿主内存 store 的 id；没有那个服务时按空集（判断不了，不是"都不活着"）', async () => {

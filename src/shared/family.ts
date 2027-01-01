@@ -70,3 +70,50 @@ export function loneSubagents(
 export function familyOf(sessions: readonly DiscoveredSession[], roots: readonly DiscoveredSession[]): FamilyMember[] {
   return collectSessionFamily(sessions, roots, (session) => session.header)
 }
+
+/** 删除时跟着父会话走的来历：子智能体与侧边对话（与宿主 `deleteSession()` 的范围一致）。 */
+export function followsOnDeletion(origin: string | undefined): boolean {
+  return origin === 'subagent' || origin === 'side'
+}
+
+/**
+ * 点名几条会话 → 删除时会一起走的整族。
+ *
+ * 比 `familyOf()` 多带侧边对话：宿主删父会话时会把它们一起删，预览与备份的范围必须与宿主一致，否则就有
+ * 会话没进备份就被删掉。迁移、归档、导出仍只带子智能体。
+ *
+ * @param sessions 手上有的全部会话。
+ * @param roots 用户点名的那几条。
+ * @returns 展开后的整族；顺序与去重规则同 `familyOf()`。
+ */
+export function deletionFamilyOf(
+  sessions: readonly DiscoveredSession[],
+  roots: readonly DiscoveredSession[],
+): FamilyMember[] {
+  return collectSessionFamily(sessions, roots, (session) => session.header, followsOnDeletion)
+}
+
+/**
+ * 把点名的会话分成一次次官方删除：每组第一条是要交给宿主的那条，其余是会被它一起带走的后代。
+ *
+ * 同时点名父与子时只交父：宿主删父就会带走子，而单独交子会被宿主拒绝。
+ *
+ * @param sessions 手上有的全部会话。
+ * @param named 点名的那几条。
+ * @returns 互不重叠的几组，顺序跟着点名的顺序。
+ */
+export function deletionGroups(
+  sessions: readonly DiscoveredSession[],
+  named: readonly DiscoveredSession[],
+): DiscoveredSession[][] {
+  const families = named.map((root) => deletionFamilyOf(sessions, [root]).map(({ session }) => session))
+  const members = families.map((family) => new Set(family.map((session) => session.id)))
+  return families.filter((_family, index) => {
+    const id = named[index]?.id ?? ''
+    // 坏数据里的环：两条互为后代时只留先点名的那条。
+    return !members.some(
+      (other, at) =>
+        at !== index && other.has(id) && (!(members[index]?.has(named[at]?.id ?? '') ?? false) || at < index),
+    )
+  })
+}

@@ -2,6 +2,9 @@
 
 Status: implemented
 
+> 部分取代：宿主有了公开的删除接口，「插件自己删目录」与「不动注册表」这两条由
+> [删除会话交给宿主，插件负责备份和恢复](2027-01-01-deletion-goes-through-the-host.md) 取代。先备份整个目录、只有界面能删这两条照旧。
+
 ## Problem
 
 宿主没有「删除一条会话」的能力：`dsh-session-persistence` 那条缝上没有 delete，sqlite 的
@@ -40,5 +43,5 @@ Status: implemented
   `unarchiveSession()` 一次写入磁盘 + 改内存 + 广播，侧边栏即时跟着变）；宿主没有这个服务（非 Web
   profile）时如实回 409 并说明原因，不绕过去直接写注册表文件——那样写出来的状态与宿主内存不一致，
   下次宿主自己写入磁盘就把它盖掉了。
-- `test/operations/remove/remove.test.ts` 核「预览零写入、先备份再删、复核、空项目目录清理、活着的会话拒删、恢复把
-  目录（含锁文件）搬回来且**不还原注册表**」。
+- `test/operations/remove/remove.test.ts` 核「预览零写入、先备份再删、复核、空项目目录清理、恢复把目录（含锁文件）
+  搬回来且**不整份还原注册表**」。

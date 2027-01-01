@@ -104,7 +104,13 @@ import {
 import { remoteLibrary, type RemoteLibraryState } from '../sync/remoteLibrary.ts'
 import { patchArchived, patchMoved, patchRemoved, patchTitles } from './statePatch.ts'
 import { strandedReasonsText } from './migrateResult.ts'
-import { deleteCascadeNote, deletePlanVerdict, describeDeleteResult } from './deleteResult.ts'
+import {
+  deleteCascadeNote,
+  deletedCascadeCount,
+  deleteLiveNote,
+  deletePlanVerdict,
+  describeDeleteResult,
+} from './deleteResult.ts'
 import type { PanelShare } from '../../types.ts'
 
 /** 一次迁移应用之后的结论：复核过没过、备份在哪、要不要重启（原样透出宿主报的三件事）。 */
@@ -882,7 +888,7 @@ export function ManagePanel({
             applied: result.applied,
             verified: result.verified,
             dirsRemoved: result.dirsRemoved,
-            cascaded: result.preview.cascaded,
+            cascaded: deletedCascadeCount(result.preview.entries, result.deletedIds),
             ...(result.remote === undefined ? {} : { remote: result.remote }),
           },
           t,
@@ -923,8 +929,8 @@ export function ManagePanel({
           const result = done.result as DeleteResponse
           if (!result.applied) return
           picking.clear()
-          // 删掉的那些（含级联）先从清单里摘掉，不必等整库重扫；快照随后到，以快照为准。
-          patch?.((current) => patchRemoved(current, result.preview.entries.map((entry) => entry.id)))
+          // 真的删掉的那些（含级联）先从清单里摘掉，不必等整库重扫；快照随后到，以快照为准。
+          patch?.((current) => patchRemoved(current, result.deletedIds))
           void reload()
         },
       },
@@ -945,6 +951,11 @@ export function ManagePanel({
     pending?.plan === null || pending?.plan === undefined
       ? undefined
       : deleteCascadeNote(pending.plan.preview.cascaded, t)
+  /** 还开着的那几条会先停掉：要删的清单到手之后才说得出几条。 */
+  const deleteLive =
+    pending?.plan === null || pending?.plan === undefined
+      ? undefined
+      : deleteLiveNote(pending.plan.preview.entries, t)
 
   // 迁移弹窗正文里那些从计划派生出来的东西（同原先的 MigrationPanel）。
   const preview = migratePending?.response?.preview ?? null
@@ -1292,6 +1303,7 @@ export function ManagePanel({
               {pending.plan.preview.ok && deleteCascade !== undefined && (
                 <p className="dsm-hint">{deleteCascade}</p>
               )}
+              {pending.plan.preview.ok && deleteLive !== undefined && <p className="dsm-warn">{deleteLive}</p>}
               {/*
                 没做到的那几条：与「上次同步」那张卡里那块同一种画法（淡告警底 + 左边一道细线，标题是个
                 小标签，逐条原话用正文色、发丝线分隔）。原来它们是一串同色的橙色大段——结论、清单、说明
@@ -1327,7 +1339,10 @@ export function ManagePanel({
                   {deleteRemote && <div className="dsm-hint">{t('manage.delete.remoteHint')}</div>}
                 </div>
               )}
-              <div className="dsm-hint">{t('manage.delete.backupTo')}</div>
+              <div className="dsm-hint">
+                <div>{t('manage.delete.backupTo')}</div>
+                <div>{t('manage.delete.notRestorable')}</div>
+              </div>
               <SessionListBox>
                 {pending.plan.preview.entries.map((entry) => (
                   <SessionStaticRow

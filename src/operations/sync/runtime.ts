@@ -26,6 +26,7 @@ import {
   hostCheckpointPort,
   hostRegistryPort,
   liveSessionIds,
+  sessionDeletionPort,
   optionalService,
 } from '../../shared/host/ports.ts'
 import { createDavClient, type DavPort } from './dav.ts'
@@ -205,6 +206,7 @@ export async function resolveAutoPushRuntime(
     // 扫本机那一趟把投影记录读一次，空白与活动时间从它取（见 projection-cache.ts）。
     projection: createProjectionReader(projectionCacheDir(paths.registryPath)),
     liveSessionIds: () => liveSessionIds(ctx),
+    sessionDeletion: () => sessionDeletionPort(ctx),
     hostRegistry: () => hostRegistryPort(ctx),
     hostCheckpoints: () => hostCheckpointPort(ctx),
     // 自动推送只推不拉，但**推的包里也没有对象**：对象走远端共享库，所以这条路照样要那个端口
